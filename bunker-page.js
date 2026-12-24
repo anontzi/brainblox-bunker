@@ -5,7 +5,7 @@ import { CHAINS, ASSETS, PRICES, asset, chainOf, validAddress, toUnits, fromUnit
 import { signText, sendMemo, balance, airdrop, hex, explorer, rpc } from './edgenet.js'
 import { sha256 } from './vendor/pq.js'
 import qrcode from './vendor/qr.js'
-import { ensureKey } from './auth.js'
+import { ensureKey, confirmPin } from './auth.js'
 import { rewardsScreen, savedBind, REWARDS_LIVE } from './rewards.js'
 import { createAssistant, HELP, EXAMPLES } from './order-assistant.js'
 import { loadOrderModel } from './q404.js'
@@ -81,7 +81,9 @@ function form() {
   $('#am').oninput = e => { s.amount = e.target.value.replace(',', '.'); check() }
   $('#rc').oninput = e => { s.recipient = e.target.value.trim(); check() }
   $('#rf').oninput = e => { s.refundTo = e.target.value.trim(); check() }
-  $('#sign').onclick = () => {
+  $('#sign').onclick = async () => {
+    $('#sign').disabled = true
+    if (!await confirmPin(key, 'sign this swap')) return check()
     const a = asset(s.from)
     const order = { owner: key.address, from: s.from, to: s.to, amount: toUnits(s.amount, a.decimals), recipient: s.recipient, refundTo: s.refundTo, t: Date.now(), n: hex(crypto.getRandomValues(new Uint8Array(6))) }
     const text = orderText(order), o = { hash: hex(sha256(enc.encode(text))), order, sig: hex(signText(key, text)).slice(0, 64) }

@@ -4,7 +4,7 @@
 // under a key derived from the PIN (PBKDF2-SHA256, 310,000 rounds, random salt). Coming back needs only the PIN; the
 // 24 words are for a new device or a forgotten PIN.
 import { keyFromSeed, keyFromHex, seedHex, signText, verifyText, balance, airdrop, explorer, hex } from './edgenet.js'
-import { seedToWords, wordsToSeed, WORDS } from './phrase.js'
+import { seedToWords, wordsToSeed } from './phrase.js'
 
 const STORE = 'brainblox-mldsa-seed'          // older, unlocked copy: moved under a PIN on the next sign-in
 const LOCKED = 'brainblox-mldsa-locked'
@@ -44,9 +44,6 @@ const css = `
 #au .words span{background:#F4F1FF;border:2px solid #d9ceff;border-radius:10px;padding:6px 8px;font:14px 'JetBrains Mono',monospace;white-space:nowrap}
 #au .words i{font-style:normal;color:#9b8cff;margin-right:6px;font-size:12px}
 #au .warn{background:#FFE98A;border:2px solid #1E1650;border-radius:12px;padding:10px 14px;font-size:14px;margin:10px 0}
-#au .quiz{display:flex;flex-direction:column;gap:14px;margin:12px 0}
-#au .quiz b{display:block;margin-bottom:6px}
-#au .opts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 #au .dots{display:flex;gap:12px;justify-content:center;margin:14px 0 10px}
 #au .dots i{width:18px;height:18px;border-radius:50%;border:2px solid #1E1650;background:#fff}
 #au .dots i.on{background:#3B2FC9}
@@ -56,18 +53,72 @@ const css = `
 #au .pad button.del{font:600 15px Inter,sans-serif}
 #au .pinmsg{text-align:center;min-height:1.4em}
 #au .center{text-align:center}
-#au .opts button{padding:9px 6px;font:14px 'JetBrains Mono',monospace;box-shadow:2px 2px 0 #1E1650}
-#au .opts button.on{background:#3B2FC9;color:#fff}
 #au textarea{width:100%;min-height:96px;border:2px solid #1E1650;border-radius:12px;padding:10px 12px;font:14px 'JetBrains Mono',monospace;resize:vertical}
-#au label.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+#au label.chk{display:flex;gap:10px;align-items:center;justify-content:flex-start;font-size:15px;margin:10px 0;cursor:pointer}
+#au label.chk input{width:20px;height:20px;flex:none;margin:0;accent-color:#3B2FC9}
 @media(max-height:500px){#au .words{grid-template-columns:repeat(6,1fr);gap:6px}#au .words span{padding:4px 6px;font-size:13px}#au h2{font-size:32px}}
-@media(max-width:560px){#au .words{grid-template-columns:repeat(3,1fr)}#au .opts{grid-template-columns:repeat(2,1fr)}#au .card{padding:18px}}`
+@media(max-width:560px){#au .words{grid-template-columns:repeat(3,1fr)}#au .card{padding:18px}}`
+
+// A keypad of 1 2 3 / 4 5 6 / 7 8 9 / 0, plus the keyboard. Calls done(pin) once six digits are in.
+function keypad(root, title, hand, text, done, extra = '') {
+  let pin = ''
+  root.innerHTML = `<div class="card"><span class="hand">${hand}</span><h2>${title}</h2><p>${text}</p>
+    <div class="dots">${Array.from({ length: PIN_LEN }, () => '<i></i>').join('')}</div>
+    <p class="pinmsg note" id="pm"></p>
+    <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-n="${n}">${n}</button>`).join('')}<button class="k0" data-n="0">0</button><button class="del" data-n="del">Delete</button></div>
+    ${extra}</div>`
+  const $ = q => root.querySelector(q)
+  const draw = () => root.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i < pin.length))
+  const press = n => {
+    if (n === 'del') pin = pin.slice(0, -1)
+    else if (pin.length < PIN_LEN) pin += n
+    draw()
+    if (pin.length === PIN_LEN) { const p = pin; pin = ''; setTimeout(() => { draw(); done(p, t => $('#pm').innerHTML = t) }, 120) }
+  }
+  root.querySelector('.pad').onclick = e => { const b = e.target.closest('button'); if (b) press(b.dataset.n) }
+  const onKey = e => { if (!root.isConnected || !root.querySelector('.pad')) return removeEventListener('keydown', onKey); if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('del') }
+  addEventListener('keydown', onKey)
+  return $
+}
+// Checks a PIN against the locked seed on this device. Wrong PINs count toward the same wait as sign-in.
+async function tryPin(pin, msg) {
+  const t = JSON.parse(localStorage.getItem(TRIES) || '{"n":0,"until":0}')
+  if (Date.now() < t.until) { msg(`<span class="bad">Too many tries. Wait ${Math.ceil((t.until - Date.now()) / 1000)} s.</span>`); return null }
+  msg('Checking…')
+  try { const seed = await unlockSeed(localStorage.getItem(LOCKED), pin); localStorage.removeItem(TRIES); return seed }
+  catch {
+    t.n++; if (t.n >= 5) { t.until = Date.now() + 30000 * 2 ** (t.n - 5) }
+    localStorage.setItem(TRIES, JSON.stringify(t))
+    msg(`<span class="bad">Wrong PIN.${t.n >= 5 ? ` Wait ${Math.round((t.until - Date.now()) / 1000)} s before the next try.` : ` ${5 - t.n} tries before a wait.`}</span>`)
+    return null
+  }
+}
+
+// Asked again before every DeFi signature (a swap order today; trades and transfers later). XP syncs do not ask.
+// Resolves true when the PIN opens this device's locked key and it is the key that is signed in, false on Cancel.
+export function confirmPin(key, what = 'Sign this order') {
+  let locked = null
+  try { locked = localStorage.getItem(LOCKED) } catch {}
+  if (!locked) return Promise.resolve(true)   // no PIN on this device (storage blocked): nothing to check against
+  return new Promise(resolve => {
+    const st = document.createElement('style'); st.textContent = css; document.head.append(st)
+    const root = document.createElement('div'); root.id = 'au'; root.style.zIndex = 200; document.body.append(root)
+    const end = ok => { root.remove(); st.remove(); resolve(ok) }
+    const $ = keypad(root, 'Enter your PIN', what, 'Every DeFi transaction needs your PIN, even while you are signed in.', async (pin, msg) => {
+      const seed = await tryPin(pin, msg)
+      if (!seed) return
+      if (hex(seed) !== hex(key.seed)) return msg('<span class="bad">This PIN opens a different key than the one signed in. Sign in again.</span>')
+      end(true)
+    }, '<div class="row"><button id="pc">Cancel</button></div>')
+    $('#pc').onclick = () => end(false)
+  })
+}
 
 export function ensureKey() {
   return new Promise(resolve => {
     const st = document.createElement('style'); st.textContent = css; document.head.append(st)
     const root = document.createElement('div'); root.id = 'au'; document.body.append(root)
-    let key = null, locked = null
+    let key = null, locked = null, fresh = false
     try { locked = localStorage.getItem(LOCKED); const s = localStorage.getItem(STORE); if (s) key = keyFromHex(s) } catch {}
     // After a new key, 24 words, or an older unlocked key: pick a PIN, then the seed is kept only under it.
     const save = () => setPin()
@@ -82,47 +133,19 @@ export function ensureKey() {
       root.querySelector('#mk').onclick = () => showWords(crypto.getRandomValues(new Uint8Array(32)))
       root.querySelector('#imw').onclick = importWords
     }
-    // step 1 of a new key: write the words down
-    function showWords(seed, again = false) {
+    // step 1 of a new key: write the words down; step 2 is the PIN
+    function showWords(seed) {
       const words = seedToWords(seed)
       root.innerHTML = `<div class="card"><span class="hand">step 1 of 2</span><h2>Write down your 24 words</h2>
         <p>Write them on paper, in this order. Anyone who has them can sign as you, and without them a lost browser means a lost key.</p>
         <div class="words">${words.map((w, i) => `<span><i>${i + 1}</i>${w}</span>`).join('')}</div>
         <div class="warn">${NOT_WALLET}</div>
         <label class="chk"><input type="checkbox" id="wrote"> I wrote all 24 words down</label>
-        <div class="row"><button class="go" id="next" disabled>Next: check my words</button>${again ? '' : '<button id="back">Back</button>'}</div></div>`
+        <div class="row"><button class="go" id="next" disabled>Next: pick a PIN</button><button id="back">Back</button></div></div>`
       const $ = q => root.querySelector(q)
       $('#wrote').onchange = e => $('#next').disabled = !e.target.checked
-      $('#next').onclick = () => checkWords(seed, words)
-      if ($('#back')) $('#back').onclick = welcome
-    }
-    // step 2: pick the right word at three random places, four choices each
-    function checkWords(seed, words) {
-      const places = [], pick = n => crypto.getRandomValues(new Uint32Array(1))[0] % n
-      while (places.length < 3) { const p = pick(24); if (!places.includes(p)) places.push(p) }
-      places.sort((a, b) => a - b)
-      const choices = places.map(p => {
-        const set = new Set([words[p]])
-        while (set.size < 4) set.add(pick(2) ? words[pick(24)] : WORDS[pick(2048)])
-        return [...set].sort(() => pick(3) - 1)
-      })
-      const chosen = [null, null, null]
-      root.innerHTML = `<div class="card"><span class="hand">step 2 of 2</span><h2>Check your words</h2>
-        <p>Pick the right word for each number, from what you wrote down.</p>
-        <div class="quiz">${places.map((p, k) => `<div><b>Word #${p + 1}</b><div class="opts" data-k="${k}">${choices[k].map(w => `<button data-w="${w}">${w}</button>`).join('')}</div></div>`).join('')}</div>
-        <p class="note" id="qmsg"></p>
-        <div class="row"><button class="go" id="done" disabled>Confirm</button><button id="show">Show my words again</button></div></div>`
-      const $ = q => root.querySelector(q)
-      root.querySelectorAll('.opts').forEach(box => box.onclick = e => {
-        const b = e.target.closest('button'); if (!b) return
-        box.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b))
-        chosen[+box.dataset.k] = b.dataset.w; $('#done').disabled = chosen.includes(null); $('#qmsg').textContent = ''
-      })
-      $('#show').onclick = () => showWords(seed, true)
-      $('#done').onclick = () => {
-        if (places.every((p, k) => chosen[k] === words[p])) { key = keyFromSeed(seed); save() }
-        else $('#qmsg').innerHTML = '<span class="bad">Not quite. Check your paper, or show the words again.</span>'
-      }
+      $('#next').onclick = () => { key = keyFromSeed(seed); fresh = true; save() }
+      $('#back').onclick = welcome
     }
     function importWords() {
       root.innerHTML = `<div class="card"><span class="hand">bring your key back</span><h2>Enter your 24 words</h2>
@@ -138,29 +161,8 @@ export function ensureKey() {
       }
     }
 
-    // A keypad of 1 2 3 / 4 5 6 / 7 8 9 / 0, plus the keyboard. Calls done(pin) once six digits are in.
-    function keypad(title, hand, text, done, extra = '') {
-      let pin = ''
-      root.innerHTML = `<div class="card"><span class="hand">${hand}</span><h2>${title}</h2><p>${text}</p>
-        <div class="dots">${Array.from({ length: PIN_LEN }, () => '<i></i>').join('')}</div>
-        <p class="pinmsg note" id="pm"></p>
-        <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-n="${n}">${n}</button>`).join('')}<button class="k0" data-n="0">0</button><button class="del" data-n="del">Delete</button></div>
-        ${extra}</div>`
-      const $ = q => root.querySelector(q)
-      const draw = () => root.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i < pin.length))
-      const press = n => {
-        if (n === 'del') pin = pin.slice(0, -1)
-        else if (pin.length < PIN_LEN) pin += n
-        draw()
-        if (pin.length === PIN_LEN) { const p = pin; pin = ''; setTimeout(() => { draw(); done(p, t => $('#pm').innerHTML = t) }, 120) }
-      }
-      root.querySelector('.pad').onclick = e => { const b = e.target.closest('button'); if (b) press(b.dataset.n) }
-      const onKey = e => { if (!root.isConnected || !root.querySelector('.pad')) return removeEventListener('keydown', onKey); if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('del') }
-      addEventListener('keydown', onKey)
-      return $
-    }
     function setPin(first = null) {
-      const $ = keypad(first ? 'Repeat your PIN' : 'Pick a 6-digit PIN', first ? 'one more time' : 'lock it on this device',
+      const $ = keypad(root, first ? 'Repeat your PIN' : 'Pick a 6-digit PIN', fresh ? 'step 2 of 2' : first ? 'one more time' : 'lock it on this device',
         first ? 'Type the same six digits again.' : 'Next time you only need this PIN to sign in here. Your 24 words stay your backup for a new device or a forgotten PIN.',
         async (pin, msg) => {
           if (!first) return setPin(pin)
@@ -171,17 +173,9 @@ export function ensureKey() {
         })
     }
     function enterPin() {
-      const $ = keypad('Enter your PIN', 'welcome back', 'Your ML-DSA key is locked on this device with your PIN.', async (pin, msg) => {
-        const t = JSON.parse(localStorage.getItem(TRIES) || '{"n":0,"until":0}')
-        if (Date.now() < t.until) return msg(`<span class="bad">Too many tries. Wait ${Math.ceil((t.until - Date.now()) / 1000)} s.</span>`)
-        msg('Unlocking…')
-        try {
-          key = keyFromSeed(await unlockSeed(locked, pin)); localStorage.removeItem(TRIES); signIn()
-        } catch {
-          t.n++; if (t.n >= 5) { t.until = Date.now() + 30000 * 2 ** (t.n - 5) }
-          localStorage.setItem(TRIES, JSON.stringify(t))
-          msg(`<span class="bad">Wrong PIN.${t.n >= 5 ? ` Wait ${Math.round((t.until - Date.now()) / 1000)} s before the next try.` : ` ${5 - t.n} tries before a wait.`}</span>`)
-        }
+      const $ = keypad(root, 'Enter your PIN', 'welcome back', 'Your ML-DSA key is locked on this device with your PIN.', async (pin, msg) => {
+        const seed = await tryPin(pin, msg)
+        if (seed) { key = keyFromSeed(seed); signIn() }
       }, '<p class="note center"><a href="#" id="forgot">Forgot your PIN? Sign in with your 24 words</a></p>')
       $('#forgot').onclick = e => { e.preventDefault(); importWords() }
     }
