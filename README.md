@@ -24,3 +24,6 @@ What you can swap: SOL, USDC and USDT on Solana; ETH, USDC and USDT on Ethereum;
 This app is built from the game repo, [anontzi/brainblox](https://github.com/anontzi/brainblox), with `node tools/build-bunker-app.mjs ../brainblox-bunker`. The order, signing and checking code is the same code the game uses. Every change is in the [Brainblox changelog](https://brainblox.world/changelog).
 
 Run it yourself: serve this folder with any static server (`python3 -m http.server`) and open it.
+
+## License
+Apache License 2.0, see [LICENSE](LICENSE). Keep the [NOTICE](NOTICE) file and the credit "Brainblox (brainblox.world)" in any copy or derivative work.
