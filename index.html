@@ -41,6 +41,18 @@ button.go{background:var(--vio);color:#fff;box-shadow:0 3px 0 var(--ink);flex:1}
 button:disabled{opacity:.45;cursor:default}
 .warn{background:var(--yel);border:2px solid var(--ink);border-radius:12px;padding:12px 14px;margin-top:14px}
 .warn.ok{background:var(--mint)}
+#app{position:relative}
+.ngate{position:absolute;inset:0;z-index:5;display:flex;align-items:flex-start;justify-content:center;padding:70px 18px 18px;background:rgba(244,241,255,.82);backdrop-filter:blur(3px);border-radius:16px}
+.ngate[hidden]{display:none}
+.ngate .box{width:min(460px,100%);background:var(--yel);border:2px solid var(--ink);border-radius:16px;box-shadow:5px 5px 0 var(--ink);padding:18px 20px;text-align:center}
+.ngate .box.on{background:var(--mint)}
+.ngate .box.wait{background:#fff}
+.ngate .rdy{display:inline-block;font:600 13px Inter,sans-serif;background:var(--mint);border:2px solid var(--ink);border-radius:999px;padding:2px 10px;margin-bottom:8px}
+.ngate svg{width:56px;height:56px;margin:0 auto 6px;display:block}
+.ngate b{display:block;font:400 34px/1.05 'Jersey 10',sans-serif;margin-bottom:6px}
+.ngate p{margin:0}
+.ngate .btns{justify-content:center;margin-top:12px}
+.gated[inert]{filter:grayscale(.6);opacity:.55}
 .warn b{display:block;font:400 26px/1.1 'Jersey 10',sans-serif}
 .err{color:#c4135a;font-size:13px;margin-top:8px;min-height:1.3em}
 .note{font-size:12.5px;color:#4b3f75;margin-top:10px}

@@ -26,6 +26,51 @@ let onNet = () => {}
 const net = () => { const on = navigator.onLine; pill.textContent = on ? 'Online' : 'Offline'; pill.classList.toggle('on', on); onNet(on) }
 addEventListener('online', net); addEventListener('offline', net)
 const screen = (html, watch = () => {}) => { app._rw = null; app.innerHTML = html; onNet = watch; net(); scrollTo(0, 0) }
+// A gate over the whole screen: the form or order behind it cannot be touched until the internet is in the state
+// this step needs (off to build and sign, on to sync). It lifts by itself when the player switches.
+const WIFI = off => `<svg viewBox="0 0 24 24" fill="none" stroke="#1E1650" stroke-width="2" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0"/><path d="M5 12a10 10 0 0 1 14 0"/><path d="M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1" fill="#1E1650"/>${off ? '<path d="M3 3l18 18" stroke="#c0263b" stroke-width="2.6"/>' : ''}</svg>`
+// Before the page says "turn off your internet" it makes sure everything works offline: the Q404 model is in memory and,
+// in the bunker app, the service worker has stored every file. On brainblox.world/bunker (no service worker) the open tab
+// has everything loaded, so it only must not be reloaded while offline.
+let offlineState = null
+async function checkOffline() {
+  const model = await Promise.race([orderModel.then(m => !!m), sleep(8000).then(() => false)])
+  const sw = navigator.serviceWorker, reg = sw && await sw.getRegistration().catch(() => null)
+  if (!reg) return offlineState = { ready: model, tab: true, have: 0, total: 0 }
+  const worker = (await Promise.race([sw.ready, sleep(5000)]))?.active
+  const ans = worker && await new Promise(res => {
+    const ch = new MessageChannel(); ch.port1.onmessage = e => res(e.data); worker.postMessage('ready?', [ch.port2]); setTimeout(() => res(null), 3000)
+  })
+  return offlineState = { ready: model && !!ans && ans.have === ans.total, tab: false, have: ans?.have || 0, total: ans?.total || 0 }
+}
+function whenOfflineReady(update) {
+  let stop = false
+  ;(async () => { while (!stop) { const st = await checkOffline(); update(st); if (st.ready) return; await sleep(1000) } })()
+  return () => { stop = true }
+}
+
+function gateScreen(html, need, title, text, watch = () => {}, extra = '') {
+  screen(`<div class="gated">${html}</div><div class="ngate" hidden><div class="box${need === 'online' ? ' on' : ''}">${WIFI(need === 'offline')}<b>${title}</b><p>${text}</p>${extra}</div></div>`, on => {
+    const block = need === 'offline' ? on : !on
+    app.querySelector('.ngate').hidden = !block
+    app.querySelector('.gated').inert = block
+    watch(on)
+  })
+  if (need !== 'offline') return
+  // While it is not all stored yet, the gate says to keep the internet on; once it is, it says to turn it off.
+  const box = app.querySelector('.ngate .box'), paint = st => {
+    if (!box.isConnected) return stopCheck()
+    if (st.ready) {
+      box.className = 'box'
+      box.innerHTML = `${WIFI(true)}<span class="rdy">✓ Ready offline${st.tab ? '' : `: ${st.total} of ${st.total} files on this device`}</span><b>${title}</b><p>${text}${st.tab ? ' Keep this tab open and do not reload it while you are offline.' : ''}</p>`
+    } else {
+      box.className = 'box wait'
+      box.innerHTML = `${WIFI(false)}<b>Getting ready for offline</b><p>Keep your internet on for a moment. ${st.total ? `Saving the app on this device: ${st.have} of ${st.total} files.` : 'Loading the order model and the app files.'}</p>`
+    }
+  }
+  const stopCheck = whenOfflineReady(paint)
+  if (offlineState) paint(offlineState); else paint({ ready: false, have: 0, total: 0 })
+}
 
 screen(`<h1>Bunker</h1><p class="sub">Sign in with your ML-DSA-44 key.</p>`)
 const key = await ensureKey()
@@ -42,7 +87,7 @@ const draft = { fromChain: 'sol', from: ASSETS[0].assetId, toChain: 'base', to: 
 function form() {
   const s = draft
   const opt = (list, sel) => list.map(c => `<option value="${c.id ?? c.assetId}"${(c.id ?? c.assetId) === sel ? ' selected' : ''}>${c.name ?? c.symbol}</option>`).join('')
-  screen(`<h1>Offline swap</h1><p class="sub">Fill in the order and sign it with the internet off.</p>
+  gateScreen(`<h1>Offline swap</h1><p class="sub">Fill in the order and sign it with the internet off.</p>
     <div class="two">
       <div class="side"><b>FROM</b>
         <div class="row"><div><label for="fc">Chain</label><select id="fc">${opt(CHAINS, s.fromChain)}</select></div>
@@ -58,7 +103,8 @@ function form() {
     <div class="warn" id="gate"></div>
     <div class="err" id="err"></div>
     <div class="btns"><button class="go" id="sign" disabled>Sign with ML-DSA</button></div>
-    <div class="note">If the swap cannot be done, coins go back to the refund address. No Brainblox fee, only the 1Click fee.</div>`, () => check())
+    <div class="note">If the swap cannot be done, coins go back to the refund address. No Brainblox fee, only the 1Click fee.</div>`, 'offline',
+    'Turn off your internet', 'Wi-Fi off, or airplane mode. Orders are built and signed offline, so the form opens once you are offline.', () => check())
   $('#am').value = s.amount; $('#rc').value = s.recipient; $('#rf').value = s.refundTo
   function check() {
     const a = asset(s.from), b = asset(s.to), p = prices(), units = toUnits(s.amount, a.decimals), off = !navigator.onLine
@@ -97,15 +143,17 @@ const summary = o => { const a = asset(o.order.from), b = asset(o.order.to); ret
 // ---- 2. Go online, only to sync ----------------------------------------------------------------
 function signed(o, error = '') {
   let started = false
-  screen(`<h1>Order signed</h1><p class="sub">${summary(o)}</p>
+  gateScreen(`<h1>Order signed</h1><p class="sub">${summary(o)}</p>
     <label>Order hash (ML-DSA-44 signed)</label><div class="mono">${o.hash}</div>
     <div class="warn" id="gate"></div><div class="err">${error}</div>
-    <div class="btns"><button id="drop">Discard order</button>${error ? '<button class="go" id="retry">Try again</button>' : ''}</div>`, on => {
+    <div class="btns"><button id="drop">Discard order</button>${error ? '<button class="go" id="retry">Try again</button>' : ''}</div>`, 'online',
+    'Turn your internet on', 'Your order is signed. Go online only long enough to put it on Edgenet and get your deposit address. It syncs by itself.', on => {
     $('#gate').innerHTML = on ? `<b>You are online.</b>${error ? 'The last sync did not finish.' : 'Syncing your order…'}` : '<b>Turn your internet on to sync.</b>Only long enough to put the order on Edgenet and get your deposit address.'
     if ($('#retry')) $('#retry').disabled = !on
     if (on && !error && !started) { started = true; sync(o) }
-  })
+  }, '<div class="btns"><button class="small" id="drop2">Discard order</button></div>')
   $('#drop').onclick = () => { save(null); form() }
+  $('#drop2').onclick = () => { if (confirm('Discard this signed order?')) { save(null); form() } }
   if ($('#retry')) $('#retry').onclick = () => sync(o)
 }
 
@@ -214,13 +262,24 @@ function chatScreen() {
     box.innerHTML = log.map(m => `<div class="msg ${m.who}${m.net ? ' net' : ''}">${esc(m.text)}${m.help ? `<table>${HELP.map(([c, d]) => `<tr><td>${esc(c)}</td><td>${esc(d)}</td></tr>`).join('')}</table>` : ''}${m.ex ? `<div class="ex">${m.ex.map(e => `<button data-q="${esc(e)}">${esc(e)}</button>`).join('')}</div>` : ''}${m.ready ? '<div class="ex"><button data-q="review">review</button></div>' : ''}</div>`).join('')
     box.scrollTop = box.scrollHeight
   }
-  const say = text => {
-    if (!text.trim()) return
+  let busy = false
+  const say = async text => {
+    if (!text.trim() || busy) return
     log.push({ who: 'me', text })
     const rule = netRule(navigator.onLine), isHelp = /^(help|commands?|\?|\/help|tokens|assets|coins|chains)\b/i.test(text.trim())
     if (rule && !isHelp && stage() !== 'deposit') { log.push({ who: 'bot', text: rule, net: true }); draw(); return }
     const r = assistant.reply(text)
-    log.push({ who: 'bot', text: r.text, help: r.help, ready: r.ready, ex: r.unknown ? EXAMPLES : null })
+    // Q404 answers in about 10 ms: a short "thinking" beat, then the answer types out, so it reads like a reply
+    const m = { who: 'bot', text: '' }; log.push(m)
+    const steps = ['reading your message', /\d/.test(text) ? 'working out the amount' : 'thinking', 'checking the order']
+    busy = true
+    for (const [i, st] of steps.entries()) {
+      for (let d = 0; d < 3; d++) { m.text = st + '.'.repeat(d + 1); draw(); await sleep(110 + Math.random() * 60) }
+      if (i === 0 && text.length < 8) break
+    }
+    const full = r.text, step = Math.max(2, Math.ceil(full.length / 60))
+    for (let i = step; i < full.length; i += step) { m.text = full.slice(0, i); draw(); await sleep(16) }
+    Object.assign(m, { text: full, help: r.help, ready: r.ready, ex: r.unknown ? EXAMPLES : null }); busy = false
     draw()
     if (r.review) setTimeout(() => review(r.review), 600)
   }
