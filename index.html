@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Brainblox Bunker</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="canonical" href="https://bunker.brainblox.world/">
+<meta name="theme-color" content="#3B2FC9">
+<meta name="description" content="Sign a swap offline with your ML-DSA-44 key, go online only to sync it, then turn your internet off again.">
+<style>
+@font-face{font-family:'Jersey 10';src:url(vendor/fonts/jersey-10-latin-400-normal.woff2) format('woff2');size-adjust:122%}
+@font-face{font-family:Inter;font-weight:400;src:url(vendor/fonts/inter-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:600;src:url(vendor/fonts/inter-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:Caveat;font-weight:700;src:url(vendor/fonts/caveat-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'JetBrains Mono';src:url(vendor/fonts/jetbrains-mono-latin-400-normal.woff2) format('woff2')}
+:root{--ink:#1E1650;--vio:#3B2FC9;--lav:#F4F1FF;--soft:#ECE9FF;--yel:#FFE98A;--mint:#9dffbe}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:400 15px/1.45 Inter,system-ui,sans-serif;color:var(--ink);background:var(--lav);min-height:100vh}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;max-width:900px;margin:0 auto;padding:16px}
+.brand{display:flex;align-items:center;gap:8px;font:400 28px 'Jersey 10',sans-serif;color:var(--ink);text-decoration:none}
+.brand img{width:30px;height:32px}
+.net{font-size:13px;font-weight:600;padding:5px 12px;border:2px solid var(--ink);border-radius:999px;background:var(--mint)}
+.net.on{background:var(--yel)}
+main{max-width:900px;margin:0 auto;padding:0 16px 40px}
+.card{background:#fff;border:2px solid var(--ink);border-radius:18px;box-shadow:6px 6px 0 var(--ink);padding:20px 22px}
+h1{font:400 42px/1 'Jersey 10',sans-serif}
+.sub{color:#4b3f75;margin:4px 0 14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.side{border:2px solid var(--ink);border-radius:14px;padding:10px 12px 14px;background:var(--lav)}
+.side>b{font:400 24px 'Jersey 10',sans-serif}
+.row{display:grid;grid-template-columns:1.2fr 1fr;gap:8px}
+label{display:block;font-size:12px;font-weight:600;color:#4b3f75;margin:8px 0 3px}
+select,input{width:100%;font:600 15px Inter,sans-serif;color:var(--ink);padding:9px 10px;border:2px solid var(--ink);border-radius:12px;background:#fff}
+input.bad{border-color:#E8336F;box-shadow:0 0 0 3px #ffd0de}
+.est{font-size:12.5px;color:#4b3f75;margin-top:5px;min-height:1.3em}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+button{font:600 15px Inter,sans-serif;padding:11px 20px;border-radius:999px;border:2px solid var(--ink);background:#fff;color:var(--ink);cursor:pointer}
+button.go{background:var(--vio);color:#fff;box-shadow:0 3px 0 var(--ink);flex:1}
+button:disabled{opacity:.45;cursor:default}
+.warn{background:var(--yel);border:2px solid var(--ink);border-radius:12px;padding:12px 14px;margin-top:14px}
+.warn.ok{background:var(--mint)}
+.warn b{display:block;font:400 26px/1.1 'Jersey 10',sans-serif}
+.err{color:#c4135a;font-size:13px;margin-top:8px;min-height:1.3em}
+.note{font-size:12.5px;color:#4b3f75;margin-top:10px}
+.mono{font:14px 'JetBrains Mono',monospace;word-break:break-all;background:var(--lav);border:2px solid var(--ink);border-radius:10px;padding:8px 10px;margin:3px 0 6px}
+.dep{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:start;margin-top:12px}
+.dep canvas{width:180px;height:180px;border:2px solid var(--ink);border-radius:12px;image-rendering:pixelated}
+.big{font:400 34px/1 'Jersey 10',sans-serif}
+.small{padding:6px 12px;font-size:13px}
+a{color:var(--vio)}
+.tabs{display:flex;gap:8px;margin:0 0 14px}.tabs[hidden]{display:none}
+.tabs button{flex:0 0 auto;box-shadow:0 3px 0 var(--ink)}.tabs button.on{background:var(--ink);color:#fff}
+.tabs button:disabled{opacity:.45}
+.chat{display:flex;flex-direction:column;gap:8px;height:min(52vh,460px);overflow-y:auto;padding:12px;border:2px solid var(--ink);border-radius:14px;background:var(--lav);margin-top:4px}
+.msg{max-width:85%;padding:9px 12px;border:2px solid var(--ink);border-radius:14px;white-space:pre-wrap;word-break:break-word;font-size:14.5px}
+.msg.me{align-self:flex-end;background:var(--vio);color:#fff;border-bottom-right-radius:4px}
+.msg.bot.net{background:var(--yel)}
+.msg.bot{align-self:flex-start;background:#fff;border-bottom-left-radius:4px}
+.msg .ex{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.msg .ex button,.chips button{padding:5px 10px;font:600 12.5px 'JetBrains Mono',monospace;background:var(--soft);border-width:1.5px}
+.msg table{border-collapse:collapse;margin-top:6px;font-size:13px}.msg td{padding:3px 8px 3px 0;vertical-align:top}.msg td:first-child{font:13px 'JetBrains Mono',monospace;white-space:nowrap;color:var(--vio)}
+.ask{display:flex;gap:8px;margin-top:10px}.ask input{flex:1}.ask button{flex:0 0 auto}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+@media(max-width:640px){.msg td:first-child{white-space:normal}}
+@media(max-width:640px){.two,.dep{grid-template-columns:1fr}.dep canvas{margin:auto}}
+</style></head><body>
+<header><a class="brand" href="https://brainblox.world"><img src="logo.svg" alt="">Brainblox Bunker</a><span class="net" id="netPill"></span></header>
+<main><nav class="tabs" id="tabs" hidden><button data-t="assistant">Assistant</button><button data-t="swap" class="on">Swap</button><button data-t="rewards">Rewards wallet</button></nav><div class="card" id="app">Loading…</div></main>
+<script type="module" src="bunker-page.js"></script>
+<script>
+// Keep every file on this device so the bunker opens with the internet off.
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {})
+</script>
+</body></html>

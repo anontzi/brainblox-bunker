@@ -1,0 +1,23 @@
+{
+ "name": "Brainblox Bunker",
+ "short_name": "Bunker",
+ "description": "Build and sign swap orders offline with your ML-DSA-44 key.",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#F4F1FF",
+ "theme_color": "#3B2FC9",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any maskable"
+  }
+ ]
+}

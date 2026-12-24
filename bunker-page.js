@@ -1,0 +1,248 @@
+// The standalone /bunker page (separate from the game). Offline: build a swap order and sign it with the ML-DSA-44 key.
+// Online, only to sync: put the order on Solana Edgenet, wait for confirmation, get a deposit address from the relayer.
+// Then turn the internet off again, send the deposit, and watch the wallet for the funds.
+import { CHAINS, ASSETS, PRICES, asset, chainOf, validAddress, toUnits, fromUnits, orderText } from './assets.js'
+import { signText, sendMemo, balance, airdrop, hex, explorer, rpc } from './edgenet.js'
+import { sha256 } from './vendor/pq.js'
+import qrcode from './vendor/qr.js'
+import { ensureKey } from './auth.js'
+import { rewardsScreen, savedBind, REWARDS_LIVE } from './rewards.js'
+import { createAssistant, HELP, EXAMPLES } from './order-assistant.js'
+
+let RELAYER = 'https://swap.brainblox.world'
+try { RELAYER = localStorage.getItem('brainblox-relayer') || RELAYER } catch {}
+const enc = new TextEncoder()
+const app = document.getElementById('app'), pill = document.getElementById('netPill')
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+const $ = s => app.querySelector(s)
+
+// Everything must be in memory before the internet goes off, fonts included.
+await Promise.allSettled(["400 20px 'Jersey 10'", '400 15px Inter', '600 15px Inter', "14px 'JetBrains Mono'", '700 24px Caveat'].map(f => document.fonts.load(f)))
+
+// One listener for the whole page: the header pill, plus whatever the current screen wants to do.
+let onNet = () => {}
+const net = () => { const on = navigator.onLine; pill.textContent = on ? 'Online' : 'Offline'; pill.classList.toggle('on', on); onNet(on) }
+addEventListener('online', net); addEventListener('offline', net)
+const screen = (html, watch = () => {}) => { app._rw = null; app.innerHTML = html; onNet = watch; net(); scrollTo(0, 0) }
+
+screen(`<h1>Bunker</h1><p class="sub">Sign in with your ML-DSA-44 key.</p>`)
+const key = await ensureKey()
+const STORE = `brainblox-bunker-page-${key.address}`
+const load = () => { try { return JSON.parse(localStorage.getItem(STORE)) } catch { return null } }
+const save = o => { try { o ? localStorage.setItem(STORE, JSON.stringify(o)) : localStorage.removeItem(STORE) } catch {} }
+const chainName = id => chainOf(id)?.name || id
+const assetsOn = chain => ASSETS.filter(a => a.chain === chain)
+const label = a => `${a.symbol} on ${chainName(a.chain)}`
+const prices = () => { try { return { ...PRICES, ...JSON.parse(localStorage.getItem('brainblox-prices') || '{}') } } catch { return PRICES } }
+
+// ---- 1. Build and sign, offline ----------------------------------------------------------------
+const draft = { fromChain: 'sol', from: ASSETS[0].assetId, toChain: 'base', to: assetsOn('base')[1].assetId, amount: '', recipient: '', refundTo: '' }
+function form() {
+  const s = draft
+  const opt = (list, sel) => list.map(c => `<option value="${c.id ?? c.assetId}"${(c.id ?? c.assetId) === sel ? ' selected' : ''}>${c.name ?? c.symbol}</option>`).join('')
+  screen(`<h1>Offline swap</h1><p class="sub">Fill in the order and sign it with the internet off.</p>
+    <div class="two">
+      <div class="side"><b>FROM</b>
+        <div class="row"><div><label for="fc">Chain</label><select id="fc">${opt(CHAINS, s.fromChain)}</select></div>
+        <div><label for="fa">Token</label><select id="fa">${opt(assetsOn(s.fromChain), s.from)}</select></div></div>
+        <label for="am">Amount</label><input id="am" inputmode="decimal" placeholder="0.0" autocomplete="off"><div class="est" id="usd"></div>
+        <label for="rf" id="fl"></label><input id="rf" autocomplete="off" spellcheck="false"></div>
+      <div class="side"><b>TO</b>
+        <div class="row"><div><label for="tc">Chain</label><select id="tc">${opt(CHAINS, s.toChain)}</select></div>
+        <div><label for="ta">Token</label><select id="ta">${opt(assetsOn(s.toChain), s.to)}</select></div></div>
+        <label>You get (estimate)</label><input id="get" readonly tabindex="-1"><div class="est"></div>
+        <label for="rc" id="rl"></label><input id="rc" autocomplete="off" spellcheck="false"></div>
+    </div>
+    <div class="warn" id="gate"></div>
+    <div class="err" id="err"></div>
+    <div class="btns"><button class="go" id="sign" disabled>Sign with ML-DSA</button></div>
+    <div class="note">If the swap cannot be done, coins go back to the refund address. No Brainblox fee, only the 1Click fee.</div>`, () => check())
+  $('#am').value = s.amount; $('#rc').value = s.recipient; $('#rf').value = s.refundTo
+  function check() {
+    const a = asset(s.from), b = asset(s.to), p = prices(), units = toUnits(s.amount, a.decimals), off = !navigator.onLine
+    $('#usd').textContent = units ? `≈ $${(Number(s.amount) * (p[a.symbol] || 0)).toLocaleString('en-US', { maximumFractionDigits: 2 })}` : ''
+    $('#get').value = units && p[b.symbol] ? `≈ ${(Number(s.amount) * p[a.symbol] / p[b.symbol]).toLocaleString('en-US', { maximumFractionDigits: 6 })} ${b.symbol}` : `— ${b.symbol}`
+    $('#rl').textContent = `Recipient (${chainName(b.chain)} address)`; $('#rc').placeholder = chainOf(b.chain).addr === 'evm' ? '0x…' : 'Solana address'
+    $('#fl').textContent = `Refund address (${chainName(a.chain)})`; $('#rf').placeholder = chainOf(a.chain).addr === 'evm' ? '0x…' : 'Solana address'
+    const okR = validAddress(b.chain, s.recipient), okF = validAddress(a.chain, s.refundTo)
+    $('#rc').classList.toggle('bad', !!s.recipient && !okR); $('#rf').classList.toggle('bad', !!s.refundTo && !okF)
+    const why = a.assetId === b.assetId ? 'From and to are the same.' : !units && s.amount ? 'Check the amount.' : s.recipient && !okR ? `That is not a ${chainName(b.chain)} address.` : s.refundTo && !okF ? `That is not a ${chainName(a.chain)} address.` : ''
+    $('#err').textContent = why
+    $('#gate').className = off ? 'warn ok' : 'warn'
+    $('#gate').innerHTML = off ? '<b>You are offline.</b>Sign your order now.' : '<b>Turn off your internet.</b>Wi-Fi off, or airplane mode. Signing unlocks once you are offline.'
+    $('#sign').disabled = !off || !!why || !units || !okR || !okF
+  }
+  $('#fc').onchange = e => { s.fromChain = e.target.value; s.from = assetsOn(s.fromChain)[0].assetId; s.refundTo = ''; form() }
+  $('#tc').onchange = e => { s.toChain = e.target.value; s.to = assetsOn(s.toChain)[0].assetId; s.recipient = ''; form() }
+  $('#fa').onchange = e => { s.from = e.target.value; check() }
+  $('#ta').onchange = e => { s.to = e.target.value; check() }
+  $('#am').oninput = e => { s.amount = e.target.value.replace(',', '.'); check() }
+  $('#rc').oninput = e => { s.recipient = e.target.value.trim(); check() }
+  $('#rf').oninput = e => { s.refundTo = e.target.value.trim(); check() }
+  $('#sign').onclick = () => {
+    const a = asset(s.from)
+    const order = { owner: key.address, from: s.from, to: s.to, amount: toUnits(s.amount, a.decimals), recipient: s.recipient, refundTo: s.refundTo, t: Date.now(), n: hex(crypto.getRandomValues(new Uint8Array(6))) }
+    const text = orderText(order), o = { hash: hex(sha256(enc.encode(text))), order, sig: hex(signText(key, text)).slice(0, 64) }
+    save(o); signed(o)
+  }
+  check()
+}
+
+const summary = o => { const a = asset(o.order.from), b = asset(o.order.to); return `${fromUnits(o.order.amount, a.decimals)} ${label(a)} → ${label(b)}` }
+
+// ---- 2. Go online, only to sync ----------------------------------------------------------------
+function signed(o, error = '') {
+  let started = false
+  screen(`<h1>Order signed</h1><p class="sub">${summary(o)}</p>
+    <label>Order hash (ML-DSA-44 signed)</label><div class="mono">${o.hash}</div>
+    <div class="warn" id="gate"></div><div class="err">${error}</div>
+    <div class="btns"><button id="drop">Discard order</button>${error ? '<button class="go" id="retry">Try again</button>' : ''}</div>`, on => {
+    $('#gate').innerHTML = on ? `<b>You are online.</b>${error ? 'The last sync did not finish.' : 'Syncing your order…'}` : '<b>Turn your internet on to sync.</b>Only long enough to put the order on Edgenet and get your deposit address.'
+    if ($('#retry')) $('#retry').disabled = !on
+    if (on && !error && !started) { started = true; sync(o) }
+  })
+  $('#drop').onclick = () => { save(null); form() }
+  if ($('#retry')) $('#retry').onclick = () => sync(o)
+}
+
+async function confirmed(tx) {
+  for (let i = 0; i < 30; i++) {
+    const v = (await rpc('getSignatureStatuses', [[tx], { searchTransactionHistory: true }]).catch(() => null))?.value?.[0]
+    if (v?.err) throw new Error('The transaction failed on Edgenet.')
+    if (v && ['confirmed', 'finalized'].includes(v.confirmationStatus)) return true
+    await sleep(1000)
+  }
+  return false
+}
+
+async function sync(o) {
+  syncing = true; tabs.querySelectorAll('button').forEach(b => b.disabled = true)
+  try { await syncing_(o) } finally { syncing = false; tabs.querySelectorAll('button').forEach(b => b.disabled = false) }
+}
+async function syncing_(o) {
+  screen(`<h1>Syncing</h1><p class="sub" id="step">Checking gas on Edgenet…</p><div class="note">Keep your internet on until the deposit address appears.</div>`)
+  const step = t => { const e = $('#step'); if (e) e.textContent = t }
+  try {
+    fetch(RELAYER + '/prices').then(r => r.ok && r.json()).then(p => p && localStorage.setItem('brainblox-prices', JSON.stringify(p))).catch(() => {})
+    if (!o.tx) {
+      if (await balance(key).catch(() => 0) < 1e7) { step('Claiming free test SOL for gas…'); await airdrop(key); for (let n = 0; n < 20 && await balance(key).catch(() => 0) < 1e7; n++) await sleep(1000) }
+      step('Putting your order on Solana Edgenet…')
+      o.tx = await sendMemo(key, `bbx swap v1 ${o.hash}`); o.sent = Date.now(); save(o)
+    }
+    step('Waiting for Edgenet to confirm…')
+    if (!await confirmed(o.tx)) {
+      if (Date.now() - o.sent > 120e3) { delete o.tx; save(o) }      // its blockhash has expired: send a new one next time
+      throw new Error('Edgenet has not confirmed the transaction yet.')
+    }
+    step('Confirmed. Asking for your deposit address…')
+    const r = await fetch(RELAYER + '/swap', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ order: o.order, tx: o.tx }) })
+    const j = await r.json().catch(() => ({ error: 'The relayer gave no answer.' }))
+    if (!r.ok || !j.quote?.depositAddress) throw new Error(j.error || `Relayer ${r.status}`)
+    o.quote = j.quote; save(o); deposit(o)
+  } catch (e) { signed(o, e.message === 'Failed to fetch' ? 'Could not reach the network.' : e.message) }
+}
+
+// ---- 3. Tx hash and deposit address, then offline again ----------------------------------------
+function deposit(o) {
+  const q = o.quote, a = asset(o.order.from), b = asset(o.order.to), late = Date.now() > Date.parse(q.deadline)
+  screen(`<h1>${late ? 'Deposit window closed' : `Send your ${a.symbol}`}</h1><p class="sub">${summary(o)}</p>
+    <div class="warn" id="gate"></div>
+    <label>Edgenet tx hash (confirmed)</label><div class="mono">${o.tx}</div>
+    <button class="small" data-copy="${o.tx}">Copy tx hash</button> <a class="note" href="${explorer('tx', o.tx)}" target="_blank" rel="noopener">View on explorer (needs internet)</a>
+    ${late ? '<div class="note">Do not send anything to this address now. If you already sent in time, check your wallet.</div>' : `
+    <div class="dep"><canvas id="qr" aria-label="Deposit address QR code"></canvas><div>
+      <div class="big">${q.amountInFormatted || fromUnits(o.order.amount, a.decimals)} ${a.symbol}</div>
+      <div class="note" style="margin:0 0 6px">on <b>${chainName(a.chain)}</b>, exactly this coin, in one transfer</div>
+      <label>Deposit address</label><div class="mono">${q.depositAddress}</div>
+      ${q.depositMemo ? `<label>Memo (required)</label><div class="mono">${q.depositMemo}</div>` : ''}
+      <button class="small" data-copy="${q.depositAddress}">Copy address</button></div></div>
+    <div class="note">You get about <b>${q.amountOutFormatted} ${b.symbol}</b> on ${chainName(b.chain)}, sent to ${o.order.recipient}.
+      Send before <b>${new Date(q.deadline).toLocaleString('en-US', { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' })}</b>; a late deposit is refunded to ${o.order.refundTo}.
+      Scan the QR with your phone wallet to pay while this computer stays offline.</div>`}
+    <div class="btns"><button class="go" id="again">New order</button></div>`, on => {
+    $('#gate').className = on ? 'warn' : 'warn ok'
+    $('#gate').innerHTML = on ? '<b>Synced. You can turn your internet off now.</b>The order is already signed and on Edgenet; nothing here needs the internet any more. Send the deposit, for example by scanning the QR with your phone wallet.'
+      : '<b>You are offline.</b>Send your deposit, then check your wallet and wait for the funds to arrive.'
+  })
+  app.querySelectorAll('[data-copy]').forEach(el => el.onclick = () => navigator.clipboard?.writeText(el.dataset.copy).then(() => el.textContent = 'Copied'))
+  $('#again').onclick = () => { if (late || confirm('Start a new order? Copy this deposit address first if you have not sent yet.')) { save(null); draft.amount = ''; form() } }
+  if (late) return
+  const qr = qrcode(0, 'M'); qr.addData(q.depositAddress); qr.make()
+  const n = qr.getModuleCount(), c = $('#qr'), sc = 6; c.width = c.height = (n + 8) * sc; const g = c.getContext('2d')
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#1E1650'
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) g.fillRect((x + 4) * sc, (y + 4) * sc, sc, sc)
+}
+
+
+// ---- Assistant: a small keyword chat that fills in the swap order (order-assistant.js) --------------
+// It runs in this page with no download and no network. It never signs: "review" opens the Swap form with the
+// order filled in, and the player checks it and signs there as usual.
+const assistant = createAssistant()
+const log = [{ who: 'bot', text: 'Tell me the swap you want, like "swap 0.2 SOL to USDC". I fill in the order, you check it and sign it with your ML-DSA key. Type "help" to see every command.', ex: EXAMPLES.slice(0, 3) }]
+const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+// The assistant also keeps the internet rule: build and sign offline, go online only to sync, then offline again.
+// Until the player does what the current step needs, every answer is that reminder (help still works).
+const stage = () => { const o = load(); return !o ? 'build' : o.quote ? 'deposit' : 'signed' }
+function netRule(on) {
+  const st = stage()
+  if (st === 'build' && on) return 'You are online. Turn your internet off first (Wi-Fi off, or airplane mode): orders are built and signed offline. I will wait.'
+  if (st === 'signed' && !on) return 'Your order is signed. Turn your internet on now, only long enough to sync it to Edgenet and get your deposit address.'
+  if (st === 'signed' && on) return 'You are online. Open the Swap tab: your order is syncing there.'
+  if (st === 'deposit' && on) return 'Your order is synced. You can turn your internet off now. Send the deposit from your wallet (scan the QR in the Swap tab with your phone) and wait for the funds.'
+  return null
+}
+function chatScreen() {
+  let lastOn = null
+  screen(`<h1>Assistant</h1><p class="sub">Swap orders by chat. Works offline; nothing is signed or sent from here.</p>
+    <div class="chat" id="chat"></div>
+    <form class="ask" id="ask"><input id="q" placeholder="swap 0.2 SOL to USDC" autocomplete="off" spellcheck="false"><button class="go" type="submit">Send</button></form>
+    <div class="chips"><button data-q="help">help</button><button data-q="tokens">tokens</button><button data-q="show">show</button><button data-q="review">review</button><button data-q="clear">clear</button></div>`, on => {
+    // Say something whenever the connection changes while the chat is open.
+    if (lastOn === null) { lastOn = on; const r = netRule(on); if (r && log[log.length - 1]?.text !== r) { log.push({ who: 'bot', text: r, net: true }); draw() } return }
+    if (on === lastOn) return
+    lastOn = on
+    const r = netRule(on)
+    log.push({ who: 'bot', net: true, text: r || (stage() === 'build' ? 'You are offline now. Good. Tell me the swap you want, like "swap 0.2 SOL to USDC".' : stage() === 'deposit' ? 'You are offline. Send your deposit from your wallet, then wait for the funds to arrive.' : 'OK.') })
+    draw()
+  })
+  function draw() {
+    const box = $('#chat'); if (!box) return
+    box.innerHTML = log.map(m => `<div class="msg ${m.who}${m.net ? ' net' : ''}">${esc(m.text)}${m.help ? `<table>${HELP.map(([c, d]) => `<tr><td>${esc(c)}</td><td>${esc(d)}</td></tr>`).join('')}</table>` : ''}${m.ex ? `<div class="ex">${m.ex.map(e => `<button data-q="${esc(e)}">${esc(e)}</button>`).join('')}</div>` : ''}${m.ready ? '<div class="ex"><button data-q="review">review</button></div>' : ''}</div>`).join('')
+    box.scrollTop = box.scrollHeight
+  }
+  const say = text => {
+    if (!text.trim()) return
+    log.push({ who: 'me', text })
+    const rule = netRule(navigator.onLine), isHelp = /^(help|commands?|\?|\/help|tokens|assets|coins|chains)\b/i.test(text.trim())
+    if (rule && !isHelp && stage() !== 'deposit') { log.push({ who: 'bot', text: rule, net: true }); draw(); return }
+    const r = assistant.reply(text)
+    log.push({ who: 'bot', text: r.text, help: r.help, ready: r.ready, ex: r.unknown ? EXAMPLES : null })
+    draw()
+    if (r.review) setTimeout(() => review(r.review), 600)
+  }
+  $('#ask').onsubmit = e => { e.preventDefault(); const q = $('#q'); say(q.value); q.value = ''; q.focus() }
+  app.querySelector('.chips').onclick = e => { const q = e.target.closest('button')?.dataset.q; if (q) say(q) }
+  $('#chat').onclick = e => { const q = e.target.closest('button')?.dataset.q; if (!q) return; if (q.includes('<')) { $('#q').value = q.replace(/\s*<[^>]+>/, ' ').trimEnd() + ' '; $('#q').focus() } else say(q) }
+  draw(); $('#q').focus()
+}
+function review(o) {
+  if (load() && !confirm('You already have an order in progress. Replace it with this one? Only if you have not sent a deposit for it.')) return
+  save(null)
+  const a = asset(o.from), b = asset(o.to)
+  Object.assign(draft, { fromChain: a.chain, from: a.assetId, toChain: b.chain, to: b.assetId, amount: o.amount, recipient: o.recipient, refundTo: o.refundTo })
+  tab('swap')
+}
+
+// Tabs: Assistant, Swap and Rewards wallet. Swap reopens the current order where it was; a reload does the same.
+const tabs = document.getElementById('tabs')
+let syncing = false
+function tab(t) {
+  tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === t))
+  tabs.querySelector('[data-t="rewards"]').textContent = !REWARDS_LIVE ? 'Rewards · soon' : savedBind(key) ? 'Rewards wallet ✓' : 'Rewards wallet'
+  if (t === 'assistant') return chatScreen()
+  if (t === 'rewards') { onNet = () => {}; scrollTo(0, 0); rewardsScreen(app, key, { onBound: () => { tabs.querySelector('[data-t="rewards"]').textContent = 'Rewards wallet ✓' } }); return }
+  const current = load(); current?.quote ? deposit(current) : current ? signed(current) : form()
+}
+tabs.hidden = false
+tabs.onclick = e => { const t = e.target.closest('button')?.dataset.t; if (t && !syncing) tab(t) }
+tab('swap')

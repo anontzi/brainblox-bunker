@@ -1,0 +1,26 @@
+# Brainblox Bunker
+
+**https://bunker.brainblox.world** is the Brainblox bunker as its own app: build a swap order, sign it offline with your ML-DSA-44 key, go online only to sync it, then turn the internet off again.
+
+It is a PWA. Open it once with the internet on and every file is kept on your device by a service worker. After that it opens in airplane mode, and you can install it like an app ("Install" in the browser bar on a laptop, "Add to Home Screen" on a phone).
+
+## How it works
+1. **Sign in.** Make an ML-DSA-44 key or bring yours back with your 24 words. The key is made in your browser and never leaves it. Keys are kept per site, so if you already play on brainblox.world, enter the same 24 words here once.
+2. **Assistant.** Tell it the swap, like `swap 0.2 SOL to USDC` or `swap 50 USDC to ETH on Base`, then the recipient and refund addresses. It asks for what is missing, answers anything it does not understand with examples, and `help` lists every command. It is a keyword chat that runs in the page. It never signs or sends: `review` opens the Swap form with the order filled in.
+3. **Sign offline.** The Swap form checks every field again. The Sign button only works with the internet off. The Assistant also keeps reminding you until you turn it off.
+4. **Sync.** Turn the internet on. A memo `bbx swap v1 <sha256 of the order>` goes to Solana Edgenet in a transaction signed with the same ML-DSA key. The swap relayer checks that memo, then asks NEAR Intents 1Click for a quote with a deposit address.
+5. **Deposit, offline again.** Turn the internet off. Send the deposit from any wallet or exchange, for example by scanning the QR with your phone wallet. 1Click swaps and delivers to your recipient, or refunds to your refund address.
+
+Neither the app nor the relayer ever holds your coins. Brainblox takes no fee; only the 1Click fee applies.
+
+What you can swap: SOL, USDC and USDT on Solana; ETH, USDC and USDT on Ethereum; ETH and USDC on Base; BNB, USDC and USDT on BNB Chain; ETH, USDG and USDe on Robinhood Chain.
+
+## Network
+- Solana Edgenet, Solana's post-quantum test cluster, for the ML-DSA-signed order memo (gas is free test SOL, claimed for you).
+- The swap relayer at `https://swap.brainblox.world`. It checks the memo on Edgenet and asks 1Click for the deposit address; it never holds coins.
+- NEAR Intents 1Click for the swap itself, on mainnet.
+
+## Source
+This app is built from the game repo, [anontzi/brainblox](https://github.com/anontzi/brainblox), with `node tools/build-bunker-app.mjs ../brainblox-bunker-`. The order, signing and checking code is the same code the game uses. Every change is in the [Brainblox changelog](https://brainblox.world/changelog).
+
+Run it yourself: serve this folder with any static server (`python3 -m http.server`) and open it.
