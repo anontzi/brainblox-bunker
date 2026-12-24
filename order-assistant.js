@@ -1,5 +1,7 @@
-// The bunker's order assistant: a small keyword chat that turns a message like "swap 0.2 SOL to USDC" into a swap
-// order draft. It runs entirely in the page, works offline, and never signs anything: the draft goes to the Swap form,
+// The bunker's order assistant: a chat that turns a message like "swap 0.2 SOL to USDC" into a swap order draft.
+// Typed commands are read by the strict parser below. Anything else goes to the Brainblox order model (order-model.js),
+// which rewrites free wording ("turn half a sol into usdc pls") into a command, and that command goes through the same
+// parser. It runs entirely in the page, works offline, and never signs anything: the draft goes to the Swap form,
 // which checks every field again, and the player signs there with their ML-DSA key.
 import { CHAINS, ASSETS, asset, chainOf, validAddress, toUnits, fromUnits } from './assets.js'
 
@@ -14,6 +16,7 @@ const addrChainOk = (chain, s) => validAddress(chain, s)
 export const EXAMPLES = ['swap 0.2 SOL to USDC', 'swap 50 USDC to ETH on Base', 'swap 1 SOL to USDT to <Solana address>', 'refund <address>']
 
 export const HELP = [
+  ['(your own words)', 'Say it any way, like: turn half a sol into usdc. The order model reads it and shows what it understood'],
   ['swap <amount> <token> to <token>', 'Start an order. Example: swap 0.2 SOL to USDC'],
   ['… on <chain>', 'Pick a chain for a token. Example: swap 50 USDC on Solana to ETH on Base'],
   ['… to <address>', 'Set who receives it. Example: swap 1 SOL to USDT to 7xKX…'],
@@ -38,7 +41,7 @@ function pick(sym, chain, hint) {
 
 const blank = () => ({ from: null, to: null, amount: '', recipient: '', refundTo: '' })
 
-export function createAssistant() {
+export function createAssistant(model = null) {
   let d = blank()
   const missing = () => {
     const m = []
@@ -82,7 +85,7 @@ export function createAssistant() {
       const m = missing()
       return m.length ? { text: `Not yet. Still needed: ${m.join(', ')}.` } : { text: 'Opening it in the Swap form. Check every field, then sign with ML-DSA.', review: { ...d } }
     }
-    if (cmd === 'flip') {
+    if (cmd === 'flip' && words.length === 1) {
       if (!d.from || !d.to) return { text: 'There is no order to flip yet. Try: swap 0.2 SOL to USDC' }
       ;[d.from, d.to, d.recipient, d.refundTo] = [d.to, d.from, d.refundTo, d.recipient]
       d.amount = ''
@@ -145,7 +148,17 @@ export function createAssistant() {
     return { unknown: true, text: 'I only handle swap orders, so I did not get that. Try one of these, or type "help" for every command:' }
   }
 
-  return { reply, get draft() { return { ...d } } }
+  // Free wording: when the parser does not understand, the order model rewrites the message as a command.
+  function answer(input) {
+    const r = reply(input)
+    if (!r.unknown || !model) return r
+    let t = null; try { t = model.translate(input) } catch {}
+    if (!t) return r
+    const r2 = reply(t.cmd)
+    if (r2.unknown) return r
+    return { ...r2, read: t.cmd, text: `I read that as: ${t.cmd}${t.sure < 0.6 ? '\n(Not fully sure. Check it, or type "clear" and say it another way.)' : ''}\n\n${r2.text}` }
+  }
+  return { reply: answer, get draft() { return { ...d } } }
 }
 
 export { fromUnits }

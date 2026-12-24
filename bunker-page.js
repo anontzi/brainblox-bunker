@@ -8,6 +8,7 @@ import qrcode from './vendor/qr.js'
 import { ensureKey } from './auth.js'
 import { rewardsScreen, savedBind, REWARDS_LIVE } from './rewards.js'
 import { createAssistant, HELP, EXAMPLES } from './order-assistant.js'
+import { loadOrderModel } from './order-model.js'
 
 let RELAYER = 'https://swap.brainblox.world'
 try { RELAYER = localStorage.getItem('brainblox-relayer') || RELAYER } catch {}
@@ -17,6 +18,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 const $ = s => app.querySelector(s)
 
 // Everything must be in memory before the internet goes off, fonts included.
+const orderModel = loadOrderModel('order-model.bin').catch(() => null)   // the Brainblox order model, kept in memory for offline use
 await Promise.allSettled(["400 20px 'Jersey 10'", '400 15px Inter', '600 15px Inter', "14px 'JetBrains Mono'", '700 24px Caveat'].map(f => document.fonts.load(f)))
 
 // One listener for the whole page: the header pill, plus whatever the current screen wants to do.
@@ -177,8 +179,8 @@ function deposit(o) {
 // ---- Assistant: a small keyword chat that fills in the swap order (order-assistant.js) --------------
 // It runs in this page with no download and no network. It never signs: "review" opens the Swap form with the
 // order filled in, and the player checks it and signs there as usual.
-const assistant = createAssistant()
-const log = [{ who: 'bot', text: 'Tell me the swap you want, like "swap 0.2 SOL to USDC". I fill in the order, you check it and sign it with your ML-DSA key. Type "help" to see every command.', ex: EXAMPLES.slice(0, 3) }]
+const assistant = createAssistant(await orderModel)
+const log = [{ who: 'bot', text: `Tell me the swap you want, in your own words or as a command like "swap 0.2 SOL to USDC". I fill in the order, you check it and sign it with your ML-DSA key. Type "help" to see every command.`, ex: ['turn half a sol into usdc', ...EXAMPLES.slice(0, 2)] }]
 const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 // The assistant also keeps the internet rule: build and sign offline, go online only to sync, then offline again.
 // Until the player does what the current step needs, every answer is that reminder (help still works).
@@ -193,7 +195,7 @@ function netRule(on) {
 }
 function chatScreen() {
   let lastOn = null
-  screen(`<h1>Assistant</h1><p class="sub">Swap orders by chat. Works offline; nothing is signed or sent from here.</p>
+  screen(`<h1>Assistant</h1><p class="sub">Swap orders by chat, read by the Brainblox order model on this device. Works offline; nothing is signed or sent from here.</p>
     <div class="chat" id="chat"></div>
     <form class="ask" id="ask"><input id="q" placeholder="swap 0.2 SOL to USDC" autocomplete="off" spellcheck="false"><button class="go" type="submit">Send</button></form>
     <div class="chips"><button data-q="help">help</button><button data-q="tokens">tokens</button><button data-q="show">show</button><button data-q="review">review</button><button data-q="clear">clear</button></div>`, on => {
