@@ -16,7 +16,7 @@ const addrChainOk = (chain, s) => validAddress(chain, s)
 export const EXAMPLES = ['swap 0.2 SOL to USDC', 'swap 50 USDC to ETH on Base', 'swap 1 SOL to USDT to <Solana address>', 'refund <address>']
 
 export const HELP = [
-  ['(your own words)', 'Say it any way, like: turn half a sol into usdc. The order model reads it and shows what it understood'],
+  ['(your own words)', 'Say it any way, like: swp 1k usdc 2 sol pls. The order model reads it, typos and all, and shows what it understood'],
   ['swap <amount> <token> to <token>', 'Start an order. Example: swap 0.2 SOL to USDC'],
   ['… on <chain>', 'Pick a chain for a token. Example: swap 50 USDC on Solana to ETH on Base'],
   ['… to <address>', 'Set who receives it. Example: swap 1 SOL to USDT to 7xKX…'],
@@ -117,9 +117,9 @@ export function createAssistant(model = null) {
       if (!m) return { unknown: true, text: 'I could not read that order. Write it like: swap 0.2 SOL to USDC' }
       const [, amt, s1, c1, s2, c2] = m
       const sym1 = symbolOf(s1), sym2 = symbolOf(s2)
-      if (!sym1 || !sym2) return { text: `I do not know ${!sym1 ? s1.toUpperCase() : s2.toUpperCase()}. Type "tokens" to see what you can swap.` }
+      if (!sym1 || !sym2) return { soft: true, text: `I do not know ${!sym1 ? s1.toUpperCase() : s2.toUpperCase()}. Type "tokens" to see what you can swap.` }
       const ch1 = c1 ? chainFrom(c1) : null, ch2 = c2 ? chainFrom(c2) : null
-      if ((c1 && !ch1) || (c2 && !ch2)) return { text: `I do not know the chain "${c1 && !ch1 ? c1 : c2}". Chains: ${CHAINS.map(c => c.name).join(', ')}.` }
+      if ((c1 && !ch1) || (c2 && !ch2)) return { soft: true, text: `I do not know the chain "${c1 && !ch1 ? c1 : c2}". Chains: ${CHAINS.map(c => c.name).join(', ')}.` }
       const native = sym => ASSETS.find(a => a.symbol === sym && ['SOL', 'ETH', 'BNB'].includes(sym))
       const hint1 = ch1 || (ch2 && ASSETS.some(a => a.symbol === sym1 && a.chain === ch2) ? ch2 : null) || native(sym1)?.chain || (sym1 === 'USDC' || sym1 === 'USDT' ? 'sol' : null)
       const a = pick(sym1, ch1, hint1)
@@ -129,8 +129,8 @@ export function createAssistant(model = null) {
       if (a.assetId === b.assetId) return { text: `From and to are the same (${a.symbol} on ${chainName(a.chain)}). Pick another token, or add "on <chain>".` }
       d = { ...blank(), from: a.assetId, to: b.assetId }
       if (amt) {
-        const n = amt.replace(',', '.')
-        if (!toUnits(n, a.decimals)) return { text: `That amount does not work for ${a.symbol}. Use a positive number with at most ${a.decimals} decimals.` }
+        const n = /^\d{1,3}(,\d{3})+$/.test(amt) ? amt.replace(/,/g, '') : amt.replace(',', '.')
+        if (!toUnits(n, a.decimals)) return { soft: true, text: `That amount does not work for ${a.symbol}. Use a positive number with at most ${a.decimals} decimals.` }
         d.amount = n
       }
       for (const s of addrs) placeAddress(s)
@@ -148,15 +148,20 @@ export function createAssistant(model = null) {
     return { unknown: true, text: 'I only handle swap orders, so I did not get that. Try one of these, or type "help" for every command:' }
   }
 
-  // Free wording: when the parser does not understand, the order model rewrites the message as a command.
+  // Free wording: when the parser does not understand, the order model says what the message is for and, for a swap,
+  // rewrites it as a command. Whatever it returns goes through the same parser as typed text.
   function answer(input) {
     const r = reply(input)
-    if (!r.unknown || !model) return r
+    if (!(r.unknown || r.soft) || !model) return r
     let t = null; try { t = model.translate(input) } catch {}
     if (!t) return r
+    if (t.intent !== 'swap') return t.cmd && t.sure > 0.6 && r.unknown ? reply(t.cmd) : r
+    if (!t.cmd) return r.soft ? r : { unknown: true, text: `Sounds like a swap, but I did not catch which token to swap ${t.missing === 'from' ? 'from' : 'to'}. Say it like: swap 0.2 SOL to USDC` }
     const r2 = reply(t.cmd)
-    if (r2.unknown) return r
-    return { ...r2, read: t.cmd, text: `I read that as: ${t.cmd}${t.sure < 0.6 ? '\n(Not fully sure. Check it, or type "clear" and say it another way.)' : ''}\n\n${r2.text}` }
+    if (r2.unknown || r2.soft) return r
+    const usd = t.usd ? `\nYou gave a dollar amount ($${t.usd}). I need the amount in ${t.from}: type amount <number>.` : ''
+    const unsure = t.sure < 0.6 ? '\n(Not fully sure. Check it, or type "clear" and say it another way.)' : ''
+    return { ...r2, read: t.cmd, text: `I read that as: ${t.cmd}${usd}${unsure}\n\n${r2.text}` }
   }
   return { reply: answer, get draft() { return { ...d } } }
 }

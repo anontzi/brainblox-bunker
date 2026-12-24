@@ -1,7 +1,7 @@
 // Service worker for the Brainblox Bunker app. Built by tools/build-bunker-app.mjs in anontzi/brainblox.
 // It stores every file of the app on install and serves them from the device, so the app works with the internet off.
 // Network calls (Solana Edgenet RPC, the swap relayer) are never cached: they go straight to the network.
-const CACHE = 'bunker-84131e76a961'
+const CACHE = 'bunker-060255f3ff31'
 const FILES = ["./","index.html","manifest.webmanifest","bunker-page.js","order-assistant.js","order-model.js","order-model.bin","assets.js","edgenet.js","auth.js","phrase.js","rewards.js","vendor/pq.js","vendor/qr.js","vendor/bip39-english.js","vendor/fonts/jersey-10-latin-400-normal.woff2","vendor/fonts/inter-latin-400-normal.woff2","vendor/fonts/inter-latin-600-normal.woff2","vendor/fonts/caveat-latin-700-normal.woff2","vendor/fonts/jetbrains-mono-latin-400-normal.woff2","logo.svg","favicon.svg","favicon-32.png","apple-touch-icon.png","icon-192.png","icon-512.png"]
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())))
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
