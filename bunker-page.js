@@ -8,7 +8,7 @@ import qrcode from './vendor/qr.js'
 import { ensureKey } from './auth.js'
 import { rewardsScreen, savedBind, REWARDS_LIVE } from './rewards.js'
 import { createAssistant, HELP, EXAMPLES } from './order-assistant.js'
-import { loadOrderModel } from './order-model.js'
+import { loadOrderModel } from './q404.js'
 
 let RELAYER = 'https://swap.brainblox.world'
 try { RELAYER = localStorage.getItem('brainblox-relayer') || RELAYER } catch {}
@@ -18,7 +18,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 const $ = s => app.querySelector(s)
 
 // Everything must be in memory before the internet goes off, fonts included.
-const orderModel = loadOrderModel('order-model.bin').catch(() => null)   // the Brainblox order model, kept in memory for offline use
+const orderModel = loadOrderModel('q404.bin').catch(() => null)   // Brainblox Q404-0.1, kept in memory for offline use
 await Promise.allSettled(["400 20px 'Jersey 10'", '400 15px Inter', '600 15px Inter', "14px 'JetBrains Mono'", '700 24px Caveat'].map(f => document.fonts.load(f)))
 
 // One listener for the whole page: the header pill, plus whatever the current screen wants to do.
@@ -195,7 +195,7 @@ function netRule(on) {
 }
 function chatScreen() {
   let lastOn = null
-  screen(`<h1>Assistant</h1><p class="sub">Swap orders by chat, read by the Brainblox order model on this device. Works offline; nothing is signed or sent from here.</p>
+  screen(`<h1>Assistant</h1><p class="sub">Swap orders by chat, read by Brainblox Q404-0.1 on this device. Works offline; nothing is signed or sent from here.</p>
     <div class="chat" id="chat"></div>
     <form class="ask" id="ask"><input id="q" placeholder="swap 0.2 SOL to USDC" autocomplete="off" spellcheck="false"><button class="go" type="submit">Send</button></form>
     <div class="chips"><button data-q="help">help</button><button data-q="tokens">tokens</button><button data-q="show">show</button><button data-q="review">review</button><button data-q="clear">clear</button></div>`, on => {

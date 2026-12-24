@@ -1,7 +1,7 @@
-// The Brainblox order model in the browser (Apache-2.0, see NOTICE). A two-layer bidirectional GRU, trained by
+// Brainblox Q404-0.1 in the browser (Apache-2.0, see NOTICE). A two-layer bidirectional GRU, trained by
 // model/train.py, that tags each word of a message and says what it is for: swap, help, show, clear, review, tokens or
 // other. "turn half a sol into usdc pls" becomes "swap 0.5 SOL to USDC". It runs on this device with no network once
-// order-model.bin is loaded. The result is only a suggestion: order-assistant.js reads it with the same strict parser as
+// q404.bin is loaded. The result is only a suggestion: order-assistant.js reads it with the same strict parser as
 // a typed command, and the Swap form checks every field again before anything is signed.
 // Features must match model/features.py exactly.
 
@@ -30,10 +30,10 @@ function feats(w, B) {
   return [s, f.slice(0, 24).map(x => 1 + fnv(x) % (B - 1))]
 }
 
-// order-model.bin: "BBXM", u32 header length, JSON header, then each tensor as float32 row scales + int8 values.
+// q404.bin: "BBXM", u32 header length, JSON header, then each tensor as float32 row scales + int8 values.
 function parse(buf) {
   const dv = new DataView(buf), u8 = new Uint8Array(buf)
-  if (String.fromCharCode(...u8.subarray(0, 4)) !== 'BBXM') throw new Error('not an order model')
+  if (String.fromCharCode(...u8.subarray(0, 4)) !== 'BBXM') throw new Error('not a Brainblox Q404-0.1 model')
   const n = dv.getUint32(4, true), head = JSON.parse(new TextDecoder().decode(u8.subarray(8, 8 + n)))
   let off = 8 + n; const W = {}
   for (const t of head.tensors) {
@@ -106,8 +106,8 @@ export function parseAmount(ws) {
 }
 
 // Load from a URL (browser) or build from the file's bytes (Node: createOrderModel(fs.readFileSync(path))).
-export async function loadOrderModel(url = 'order-model.bin') {
-  const r = await fetch(url); if (!r.ok) throw new Error(`order model: ${r.status}`)
+export async function loadOrderModel(url = 'q404.bin') {
+  const r = await fetch(url); if (!r.ok) throw new Error(`Brainblox Q404-0.1: ${r.status}`)
   return createOrderModel(await r.arrayBuffer())
 }
 export function createOrderModel(bytes) {

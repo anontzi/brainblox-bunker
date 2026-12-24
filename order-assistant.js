@@ -1,5 +1,5 @@
 // The bunker's order assistant: a chat that turns a message like "swap 0.2 SOL to USDC" into a swap order draft.
-// Typed commands are read by the strict parser below. Anything else goes to the Brainblox order model (order-model.js),
+// Typed commands are read by the strict parser below. Anything else goes to Brainblox Q404-0.1 (q404.js),
 // which rewrites free wording ("turn half a sol into usdc pls") into a command, and that command goes through the same
 // parser. It runs entirely in the page, works offline, and never signs anything: the draft goes to the Swap form,
 // which checks every field again, and the player signs there with their ML-DSA key.
@@ -16,7 +16,7 @@ const addrChainOk = (chain, s) => validAddress(chain, s)
 export const EXAMPLES = ['swap 0.2 SOL to USDC', 'swap 50 USDC to ETH on Base', 'swap 1 SOL to USDT to <Solana address>', 'refund <address>']
 
 export const HELP = [
-  ['(your own words)', 'Say it any way, like: swp 1k usdc 2 sol pls. The order model reads it, typos and all, and shows what it understood'],
+  ['(your own words)', 'Say it any way, like: swp 1k usdc 2 sol pls. Brainblox Q404-0.1 reads it, typos and all, and shows what it understood'],
   ['swap <amount> <token> to <token>', 'Start an order. Example: swap 0.2 SOL to USDC'],
   ['… on <chain>', 'Pick a chain for a token. Example: swap 50 USDC on Solana to ETH on Base'],
   ['… to <address>', 'Set who receives it. Example: swap 1 SOL to USDT to 7xKX…'],
@@ -148,7 +148,7 @@ export function createAssistant(model = null) {
     return { unknown: true, text: 'I only handle swap orders, so I did not get that. Try one of these, or type "help" for every command:' }
   }
 
-  // Free wording: when the parser does not understand, the order model says what the message is for and, for a swap,
+  // Free wording: when the parser does not understand, Brainblox Q404-0.1 says what the message is for and, for a swap,
   // rewrites it as a command. Whatever it returns goes through the same parser as typed text.
   function answer(input) {
     const r = reply(input)
