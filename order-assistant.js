@@ -59,7 +59,7 @@ export function createAssistant(model = null) {
   }
   const next = () => {
     const m = missing()
-    if (!m.length) return { text: `Order ready:\n${line()}\n\nType "review" to open it in the Swap form and sign it.`, ready: true }
+    if (!m.length) return { text: `Order ready:\n${line()}\n\nSign it below with your ML-DSA key (offline, with your PIN).`, ready: true }
     return { text: `${line()}\n\nStill needed: ${m.join(', ')}.${m[0].startsWith('the recipient') ? ' Type: recipient <address>' : m[0].startsWith('a refund') ? ' Type: refund <address>' : ''}` }
   }
   // An address with no keyword: fill whichever side still needs one and fits.

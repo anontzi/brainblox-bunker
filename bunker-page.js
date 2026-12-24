@@ -130,14 +130,18 @@ function form() {
   $('#sign').onclick = async () => {
     $('#sign').disabled = true
     if (!await confirmPin(key, 'sign this swap')) return check()
-    const a = asset(s.from)
-    const order = { owner: key.address, from: s.from, to: s.to, amount: toUnits(s.amount, a.decimals), recipient: s.recipient, refundTo: s.refundTo, t: Date.now(), n: hex(crypto.getRandomValues(new Uint8Array(6))) }
-    const text = orderText(order), o = { hash: hex(sha256(enc.encode(text))), order, sig: hex(signText(key, text)).slice(0, 64) }
-    save(o); signed(o)
+    signed(signOrder(s))
   }
   check()
 }
 
+// Sign a filled-in order with the ML-DSA key (after the PIN) and keep it as the current order.
+function signOrder(s) {
+  const a = asset(s.from)
+  const order = { owner: key.address, from: s.from, to: s.to, amount: toUnits(s.amount, a.decimals), recipient: s.recipient, refundTo: s.refundTo, t: Date.now(), n: hex(crypto.getRandomValues(new Uint8Array(6))) }
+  const text = orderText(order), o = { hash: hex(sha256(enc.encode(text))), order, sig: hex(signText(key, text)).slice(0, 64) }
+  save(o); return o
+}
 const summary = o => { const a = asset(o.order.from), b = asset(o.order.to); return `${fromUnits(o.order.amount, a.decimals)} ${label(a)} → ${label(b)}` }
 
 // ---- 2. Go online, only to sync ----------------------------------------------------------------
@@ -171,10 +175,8 @@ async function sync(o) {
   syncing = true; tabs.querySelectorAll('button').forEach(b => b.disabled = true)
   try { await syncing_(o) } finally { syncing = false; tabs.querySelectorAll('button').forEach(b => b.disabled = false) }
 }
-async function syncing_(o) {
-  screen(`<h1>Syncing</h1><p class="sub" id="step">Checking gas on Edgenet…</p><div class="note">Keep your internet on until the deposit address appears.</div>`)
-  const step = t => { const e = $('#step'); if (e) e.textContent = t }
-  try {
+// Online: memo on Edgenet, wait for it, then the deposit address from the relayer. Used by the Swap tab and the chat.
+async function syncCore(o, step) {
     fetch(RELAYER + '/prices').then(r => r.ok && r.json()).then(p => p && localStorage.setItem('brainblox-prices', JSON.stringify(p))).catch(() => {})
     if (!o.tx) {
       if (await balance(key).catch(() => 0) < 1e7) { step('Claiming free test SOL for gas…'); await airdrop(key); for (let n = 0; n < 20 && await balance(key).catch(() => 0) < 1e7; n++) await sleep(1000) }
@@ -190,8 +192,13 @@ async function syncing_(o) {
     const r = await fetch(RELAYER + '/swap', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ order: o.order, tx: o.tx }) })
     const j = await r.json().catch(() => ({ error: 'The relayer gave no answer.' }))
     if (!r.ok || !j.quote?.depositAddress) throw new Error(j.error || `Relayer ${r.status}`)
-    o.quote = j.quote; save(o); deposit(o)
-  } catch (e) { signed(o, e.message === 'Failed to fetch' ? 'Could not reach the network.' : e.message) }
+    o.quote = j.quote; save(o); return o
+}
+async function syncing_(o) {
+  screen(`<h1>Syncing</h1><p class="sub" id="step">Checking gas on Edgenet…</p><div class="note">Keep your internet on until the deposit address appears.</div>`)
+  const step = t => { const e = $('#step'); if (e) e.textContent = t }
+  try { deposit(await syncCore(o, step)) }
+  catch (e) { signed(o, e.message === 'Failed to fetch' ? 'Could not reach the network.' : e.message) }
 }
 
 // ---- 3. Tx hash and deposit address, then offline again ----------------------------------------
@@ -239,16 +246,16 @@ function netRule(on) {
   const st = stage()
   if (st === 'build' && on) return 'You are online. Turn your internet off first (Wi-Fi off, or airplane mode): orders are built and signed offline. I will wait.'
   if (st === 'signed' && !on) return 'Your order is signed. Turn your internet on now, only long enough to sync it to Edgenet and get your deposit address.'
-  if (st === 'signed' && on) return 'You are online. Open the Swap tab: your order is syncing there.'
+  if (st === 'signed' && on) return 'You are online. Your order is syncing; the deposit address appears here in a moment.'
   if (st === 'deposit' && on) return 'Your order is synced. You can turn your internet off now. Send the deposit from your wallet (scan the QR in the Swap tab with your phone) and wait for the funds.'
   return null
 }
 function chatScreen() {
   let lastOn = null
-  screen(`<h1>Assistant</h1><p class="sub">Swap orders by chat, read by Brainblox Q404-0.1 on this device. Works offline; nothing is signed or sent from here.</p>
+  screen(`<h1>Assistant</h1><p class="sub">Swap by chat, read by Brainblox Q404-0.1 on this device: build the order, sign it with your PIN offline, sync it online, send the deposit.</p>
     <div class="chat" id="chat"></div>
     <form class="ask" id="ask"><input id="q" placeholder="swap 0.2 SOL to USDC" autocomplete="off" spellcheck="false"><button class="go" type="submit">Send</button></form>
-    <div class="chips"><button data-q="help">help</button><button data-q="tokens">tokens</button><button data-q="show">show</button><button data-q="review">review</button><button data-q="clear">clear</button></div>`, on => {
+    <div class="chips"><button data-q="help">help</button><button data-q="tokens">tokens</button><button data-q="show">show</button><button data-q="clear">clear</button></div>`, on => {
     // Say something whenever the connection changes while the chat is open.
     if (lastOn === null) { lastOn = on; const r = netRule(on); if (r && log[log.length - 1]?.text !== r) { log.push({ who: 'bot', text: r, net: true }); draw() } return }
     if (on === lastOn) return
@@ -259,7 +266,7 @@ function chatScreen() {
   })
   function draw() {
     const box = $('#chat'); if (!box) return
-    box.innerHTML = log.map(m => `<div class="msg ${m.who}${m.net ? ' net' : ''}">${esc(m.text)}${m.help ? `<table>${HELP.map(([c, d]) => `<tr><td>${esc(c)}</td><td>${esc(d)}</td></tr>`).join('')}</table>` : ''}${m.ex ? `<div class="ex">${m.ex.map(e => `<button data-q="${esc(e)}">${esc(e)}</button>`).join('')}</div>` : ''}${m.ready ? '<div class="ex"><button data-q="review">review</button></div>' : ''}</div>`).join('')
+    box.innerHTML = log.map(m => `<div class="msg ${m.who}${m.net ? ' net' : ''}">${esc(m.text)}${m.html || ''}${m.acts ? `<div class="ex">${m.acts.map(([a, l]) => `<button data-act="${a}"${m.done ? ' disabled' : ''}>${l}</button>`).join('')}</div>` : ''}${m.help ? `<table>${HELP.filter(([c]) => c !== 'review').map(([c, d]) => `<tr><td>${esc(c)}</td><td>${esc(d)}</td></tr>`).join('')}</table>` : ''}${m.ex ? `<div class="ex">${m.ex.map(e => `<button data-q="${esc(e)}">${esc(e)}</button>`).join('')}</div>` : ''}</div>`).join('')
     box.scrollTop = box.scrollHeight
   }
   let busy = false
@@ -279,15 +286,77 @@ function chatScreen() {
     }
     const full = r.text, step = Math.max(2, Math.ceil(full.length / 60))
     for (let i = step; i < full.length; i += step) { m.text = full.slice(0, i); draw(); await sleep(16) }
-    Object.assign(m, { text: full, help: r.help, ready: r.ready, ex: r.unknown ? EXAMPLES : null }); busy = false
+    const ready = r.ready || r.review
+    Object.assign(m, { text: r.review ? 'Order ready. Check it, then sign it here with your PIN.' : full, help: r.help, ex: r.unknown ? EXAMPLES : null, acts: ready ? [['sign', 'Sign with ML-DSA'], ['drop', 'Discard']] : null }); busy = false
     draw()
-    if (r.review) setTimeout(() => review(r.review), 600)
   }
+  // The whole swap in the chat, with the internet rule: sign offline, sync online, deposit, then offline again.
+  const netIs = want => new Promise(res => navigator.onLine === want ? res() : addEventListener(want ? 'online' : 'offline', () => res(), { once: true }))
+  const bot = (text, extra = {}) => { const m = { who: 'bot', text, ...extra }; log.push(m); draw(); return m }
+  async function act(a, m) {
+    m.done = true; draw()
+    if (a === 'drop') { assistant.reply('clear'); bot('Discarded. Tell me a new swap whenever you like.'); return }
+    const d = assistant.reply('review').review
+    if (!d) { bot('The order is not complete yet. Say "show" to see what is missing.'); return }
+    if (load() && !confirm('You already have an order in progress. Replace it with this one? Only if you have not sent a deposit for it.')) { m.done = false; draw(); return }
+    if (navigator.onLine) { bot('Turn your internet off first (Wi-Fi off, or airplane mode): orders are signed offline. I will wait.', { net: true }); await netIs(false) }
+    if (!await confirmPin(key, 'sign this swap')) { m.done = false; bot('Not signed. Press Sign again when you are ready.'); return }
+    const o = signOrder(d); assistant.reply('clear'); chatBusy = true
+    bot(`Signed with ML-DSA-44 ✓ (${o.hash.slice(0, 12)}…)\nNow turn your internet on to sync it: only long enough to put it on Edgenet and get your deposit address.`, { net: true })
+    await chatSync(o).finally(() => chatBusy = false)
+  }
+  async function chatSync(o) {
+    for (;;) {
+      await netIs(true)
+      const st = bot('You are online. Syncing…')
+      try { await syncCore(o, t => { st.text = t; draw() }); st.text = 'Synced ✓ The order is on Edgenet.'; draw(); break }
+      catch (e) {
+        st.text = `The sync did not finish: ${e.message === 'Failed to fetch' ? 'could not reach the network' : e.message}.`
+        const t = bot('', { acts: [['retry', 'Try again']] })
+        await new Promise(res => { retry = () => { t.done = true; res() } })
+      }
+    }
+    const q = o.quote, a = asset(o.order.from), b = asset(o.order.to)
+    const qr = qrcode(0, 'M'); qr.addData(q.depositAddress); qr.make()
+    const n = qr.getModuleCount(), cv = document.createElement('canvas'), sc = 5; cv.width = cv.height = (n + 8) * sc
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = '#1E1650'
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) g.fillRect((x + 4) * sc, (y + 4) * sc, sc, sc)
+    bot(`Send exactly ${q.amountInFormatted || fromUnits(o.order.amount, a.decimals)} ${a.symbol} on ${chainName(a.chain)}, in one transfer, to:\n${q.depositAddress}${q.depositMemo ? `\nMemo (required): ${q.depositMemo}` : ''}\nYou get about ${q.amountOutFormatted} ${b.symbol} on ${chainName(b.chain)}. Send before ${new Date(q.deadline).toLocaleTimeString()}, or it is refunded to ${o.order.refundTo}.`,
+      { html: `<img src="${cv.toDataURL()}" alt="Deposit address QR code" style="display:block;width:150px;height:150px;margin:8px 0;border-radius:8px;image-rendering:pixelated">`, acts: [['copy:' + q.depositAddress, 'Copy address']] })
+    const wait = bot('Waiting for your deposit…')
+    for (let seen = false; ;) {
+      await sleep(8000)
+      if (!navigator.onLine) { if (seen) return; continue }
+      try {
+        const p = new URLSearchParams({ depositAddress: q.depositAddress }); if (q.depositMemo) p.set('depositMemo', q.depositMemo)
+        const j = await fetch(RELAYER + '/swap/status?' + p).then(r => r.json()), s = j?.status
+        if (s === 'SUCCESS') { bot(`Swap done ✓ ${j.details?.amountOutFormatted || q.amountOutFormatted} ${b.symbol} sent to ${o.order.recipient}. You can turn your internet off again.`); return }
+        if (s === 'REFUNDED' || s === 'FAILED') { bot(s === 'REFUNDED' ? `Refunded: your deposit went back to ${o.order.refundTo}.` : 'The swap failed. Nothing was swapped; check your refund address.'); return }
+        if (!seen && (s === 'KNOWN_DEPOSIT_TX' || s === 'PROCESSING')) {
+          seen = true; wait.text = 'Deposit seen ✓'
+          bot('Your deposit is in. Turn your internet off now: 1Click finishes the swap by itself and the coins land in your wallet, even while you are offline.', { net: true })
+        }
+      } catch {}
+    }
+  }
+  let retry = () => {}
   $('#ask').onsubmit = e => { e.preventDefault(); const q = $('#q'); say(q.value); q.value = ''; q.focus() }
   app.querySelector('.chips').onclick = e => { const q = e.target.closest('button')?.dataset.q; if (q) say(q) }
-  $('#chat').onclick = e => { const q = e.target.closest('button')?.dataset.q; if (!q) return; if (q.includes('<')) { $('#q').value = q.replace(/\s*<[^>]+>/, ' ').trimEnd() + ' '; $('#q').focus() } else say(q) }
+  $('#chat').onclick = e => {
+    const btn = e.target.closest('button[data-act]')
+    if (btn) {
+      const a = btn.dataset.act, m = log.find(x => x.acts?.some(([k]) => k === a) && !x.done)
+      if (a.startsWith('copy:')) return navigator.clipboard?.writeText(a.slice(5)).then(() => btn.textContent = 'Copied')
+      if (a === 'retry') return retry()
+      if (m) act(a, m)
+      return
+    }
+    const q = e.target.closest('button')?.dataset.q; if (!q) return; if (q.includes('<')) { $('#q').value = q.replace(/\s*<[^>]+>/, ' ').trimEnd() + ' '; $('#q').focus() } else say(q) }
   draw(); $('#q').focus()
+  // An order signed earlier and not synced yet: the chat picks it up and syncs it once the internet is on.
+  if (stage() === 'signed' && !chatBusy) { chatBusy = true; bot('Your signed order is waiting. Turn your internet on to sync it.', { net: true }); chatSync(load()).finally(() => chatBusy = false) }
 }
+let chatBusy = false
 function review(o) {
   if (load() && !confirm('You already have an order in progress. Replace it with this one? Only if you have not sent a deposit for it.')) return
   save(null)
