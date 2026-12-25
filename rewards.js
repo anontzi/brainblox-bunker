@@ -7,8 +7,8 @@
 import { sendMemo, balance, airdrop, explorer, rpc, b58, unb58, BOARD, signerOf as signer, memoText } from './edgenet.js'
 import { ed25519 } from './vendor/pq.js'
 
-// Off until snapshots run and a pool is funded: the screen explains the plan, and binding is turned off everywhere.
-export const REWARDS_LIVE = false
+// On: players can bind a wallet in the bunker, and snapshots run every 4 hours (rewards.mjs). The pool is filled by the team.
+export const REWARDS_LIVE = true
 
 export const bindText = wallet => `brainblox bind | wallet ${wallet} | ML-DSA-44`
 export const parseBind = memo => (String(memo || '').match(/brainblox bind \| wallet ([1-9A-HJ-NP-Za-km-z]{32,44})\b/) || [])[1] || null
