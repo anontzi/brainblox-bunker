@@ -54,6 +54,23 @@ export function settle(binds) {
   return byPlayer
 }
 
+// Solana resets Edgenet now and then, which wipes the binding memo. When online, check that this key's binding is still
+// on chain; if it is gone, send the same binding again (same key, same wallet). If the wallet was bound to another key
+// after the reset, nothing is sent: the board archive (tools/archive-board.mjs) keeps the original binding, and the
+// rewards script reads the archive, so the first binding still wins. Returns what it did, for the tests.
+export async function recheckBind(key, { live = REWARDS_LIVE, url } = {}) {
+  const b = savedBind(key)
+  if (!live || !b || !navigator.onLine) return 'skip'
+  try {
+    if ((await rpc('getSignatureStatuses', [[b.tx], { searchTransactionHistory: true }], url)).value[0]) return 'there'
+    const all = settle(await readBinds(url)), mine = all.get(key.address)
+    if (mine) { remember(key, { wallet: mine.wallet, tx: mine.tx }); return 'found' }
+    if ([...all.values()].some(x => x.wallet === b.wallet)) return 'taken'
+    if (await balance(key, url).catch(() => 0) < 1e7) { await airdrop(key, url); for (let n = 0; n < 20 && await balance(key, url).catch(() => 0) < 1e7; n++) await new Promise(r => setTimeout(r, 1000)) }
+    remember(key, { wallet: b.wallet, tx: await sendMemo(key, bindText(b.wallet), url) }); return 'rebound'
+  } catch { return 'error' }
+}
+
 // The Rewards wallet screen. root: an element to draw into. back: called by the Back button.
 export function rewardsScreen(root, key, { back, title = 'h1', onBound } = {}) {
   let busy = false, err = '', taken = null

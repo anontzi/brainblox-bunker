@@ -6,7 +6,7 @@ import { signText, sendMemo, balance, airdrop, hex, explorer, rpc } from './edge
 import { sha256 } from './vendor/pq.js'
 import qrcode from './vendor/qr.js'
 import { ensureKey, confirmPin } from './auth.js'
-import { rewardsScreen, savedBind, REWARDS_LIVE } from './rewards.js'
+import { rewardsScreen, savedBind, REWARDS_LIVE, recheckBind } from './rewards.js'
 import { createAssistant, HELP, EXAMPLES } from './order-assistant.js'
 import { loadOrderModel } from './q404.js'
 import { startTeach } from './teach.js'
@@ -75,6 +75,7 @@ function gateScreen(html, need, title, text, watch = () => {}, extra = '') {
 
 screen(`<h1>Bunker</h1><p class="sub">Sign in with your ML-DSA-44 key.</p>`)
 const key = await ensureKey()
+recheckBind(key); addEventListener('online', () => recheckBind(key))   // puts the rewards binding back after an Edgenet reset
 const STORE = `brainblox-bunker-page-${key.address}`
 const load = () => { try { return JSON.parse(localStorage.getItem(STORE)) } catch { return null } }
 const save = o => { try { o ? localStorage.setItem(STORE, JSON.stringify(o)) : localStorage.removeItem(STORE) } catch {} }
