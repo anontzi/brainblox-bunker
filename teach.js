@@ -23,7 +23,8 @@ export const loadQ404 = () => q404p ||= (early || Promise.resolve(null)).then(b 
   .then(b => b && createOrderModel(b)).catch(() => null)
 export const clean = text => String(text || '').replace(/0x[0-9a-fA-F]{40}|[1-9A-HJ-NP-Za-km-z]{32,44}/g, '<address>').replace(/\s+/g, ' ').trim().slice(0, MAX_LEN)
 // One example, with short keys to keep the memo small:
-// { v, q: the model that read it, t: text, i: 'swap' or 'other', a: amount or null, f, fc, to, tc: tokens and chains, g: what Q404 read, ok: Q404 was right }
+// { v, q: the model that read it, t: text, i: 'swap' or 'other', f, fc, to, tc: tokens and chains, g: what Q404 read, ok: Q404 was right }
+// No amount: players teach language, not numbers.
 export const teachMemo = ex => `brainblox teach v1 | ${JSON.stringify(ex)}`
 export function parseTeach(memo) {
   const m = String(memo || '').match(/brainblox teach v1 \| (\{.*\})\s*$/)
@@ -40,7 +41,9 @@ export function check(ex) {
   if (!TOKENS.includes(ex.f) || !TOKENS.includes(ex.to)) return 'Pick both tokens.'
   if (ex.f === ex.to && (ex.fc || '') === (ex.tc || '')) return 'From and To are the same.'
   if (ex.fc && !CHAINS.includes(ex.fc) || ex.tc && !CHAINS.includes(ex.tc)) return 'Unknown chain.'
-  if (ex.a != null && !(typeof ex.a === 'number' && ex.a > 0 && ex.a < 1e12)) return 'The amount must be a number above 0, or left empty.'
+  // Players teach language only: what the message is and which tokens and chains it names. Amounts are never taught by
+  // players, so nobody can teach Q404 that "0.2" means 20; Q404 learns numbers only from our own generated data.
+  if ('a' in ex) return 'Amounts are not taught.'
   return null
 }
 // "swap 0.2 SOL on base to USDC on solana to <x> refund <y>" into the fields of an example.
@@ -49,7 +52,7 @@ export function fieldsOf(cmd) {
   if (!m) return null
   return { a: m[1] ? Number(m[1]) : null, f: m[2], fc: m[3] || '', to: m[4], tc: m[5] || '' }
 }
-export const cmdOf = ex => ex.i !== 'swap' ? 'not a swap order' : `swap ${ex.a != null ? ex.a + ' ' : ''}${ex.f}${ex.fc ? ' on ' + ex.fc : ''} → ${ex.to}${ex.tc ? ' on ' + ex.tc : ''}`
+export const cmdOf = ex => ex.i !== 'swap' ? 'not a swap order' : `swap ${ex.f}${ex.fc ? ' on ' + ex.fc : ''} → ${ex.to}${ex.tc ? ' on ' + ex.tc : ''}`
 
 export function startTeach({ getKey, onTaught, getModel }) {
   let model = null, open = false, guess = null, n = Math.floor(Math.random() * SAMPLES.length)
@@ -74,14 +77,13 @@ export function startTeach({ getKey, onTaught, getModel }) {
   const opt = (list, none) => (none ? `<option value="">${none}</option>` : '') + list.map(v => `<option>${v}</option>`).join('')
   const box = document.createElement('div'); box.id = 'teach'; box.className = 'box'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Teach Q404')
   box.innerHTML = `<b class="t">Teach Q404</b> <span class="d">(Esc closes)</span>
-    <p>Write a swap order the way you would say it, in any language, with slang or typos. Q404 reads it, and you fix anything it got wrong. Each example earns ${XP_EACH} XP and goes into the training data for the next version, which ships with its full dataset on Solana mainnet.</p>
+    <p>Write a swap order the way you would say it, in any language, with slang or typos. Q404 reads it, and you fix anything it got wrong: what the message is and which tokens and chains it names (amounts are not taught). Each example earns ${XP_EACH} XP and goes into the training data for the next version, which ships with its full dataset on Solana mainnet.</p>
     <textarea id="tqIn" maxlength="${MAX_LEN}" placeholder=""></textarea>
-    <div class="row"><button id="tqRead">Read it</button><span class="d" id="tqLen"></span></div>
+    <div class="row"><button id="tqRead">Read it</button><span class="d" id="tqLen"></span><span class="d" style="margin-left:auto">This panel teaches Q404, it does not answer. To ask or swap, press T (chat).</span></div>
     <div class="out" id="tqOut" hidden>
       <div class="g">Q404 read<b id="tqG"></b></div>
       <label class="not"><input type="checkbox" id="tqNot"> This is not a swap order</label>
       <div class="f" id="tqF">
-        <span>Amount</span><input type="text" id="tqA" inputmode="decimal" placeholder="empty if none"><span></span>
         <span>From</span><select id="tqFt">${opt(TOKENS)}</select><select id="tqFc">${opt(CHAINS, 'any chain')}</select>
         <span>To</span><select id="tqTt">${opt(TOKENS)}</select><select id="tqTc">${opt(CHAINS, 'any chain')}</select>
       </div>
@@ -94,10 +96,9 @@ export function startTeach({ getKey, onTaught, getModel }) {
 
   function current() {
     if (q('#tqNot').checked) return { i: 'other' }
-    const a = q('#tqA').value.trim().replace(',', '.')
-    return { i: 'swap', a: a === '' ? null : Number(a), f: q('#tqFt').value, fc: q('#tqFc').value, to: q('#tqTt').value, tc: q('#tqTc').value }
+    return { i: 'swap', f: q('#tqFt').value, fc: q('#tqFc').value, to: q('#tqTt').value, tc: q('#tqTc').value }
   }
-  const same = (x, y) => x.i === y.i && (x.i !== 'swap' || (x.a ?? null) === (y.a ?? null) && x.f === y.f && (x.fc || '') === (y.fc || '') && x.to === y.to && (x.tc || '') === (y.tc || ''))
+  const same = (x, y) => x.i === y.i && (x.i !== 'swap' || x.f === y.f && (x.fc || '') === (y.fc || '') && x.to === y.to && (x.tc || '') === (y.tc || ''))
   function edited() {
     if (!guess) return
     const fixed = !same(current(), guess)
@@ -114,11 +115,11 @@ export function startTeach({ getKey, onTaught, getModel }) {
     model ||= getModel?.() || await loadQ404()
     if (!model) { note('Could not load Q404 (q404.bin). Turn your internet on once and reload; after that it works offline.', true); return }
     const r = model.translate(text), fl = r.intent === 'swap' && fieldsOf(r.cmd)
-    guess = fl ? { i: 'swap', ...fl } : r.intent === 'swap' ? { i: 'swap', a: null, f: TOKENS.includes(r.from) ? r.from : 'SOL', fc: '', to: 'USDC', tc: '' } : { i: 'other' }
+    guess = fl ? { i: 'swap', f: fl.f, fc: fl.fc, to: fl.to, tc: fl.tc } : r.intent === 'swap' ? { i: 'swap', f: TOKENS.includes(r.from) ? r.from : 'SOL', fc: '', to: 'USDC', tc: '' } : { i: 'other' }
     guess.g = fl ? cmdOf(guess) : r.intent === 'swap' ? 'a swap, but it missed a token' : 'not a swap order'
     q('#tqG').textContent = guess.g
     q('#tqNot').checked = guess.i === 'other'
-    if (guess.i === 'swap') { q('#tqA').value = guess.a ?? ''; q('#tqFt').value = guess.f; q('#tqFc').value = guess.fc; q('#tqTt').value = guess.to; q('#tqTc').value = guess.tc }
+    if (guess.i === 'swap') { q('#tqFt').value = guess.f; q('#tqFc').value = guess.fc; q('#tqTt').value = guess.to; q('#tqTc').value = guess.tc }
     q('#tqOut').hidden = false; note(''); edited()
     if (!fl && r.intent === 'swap') q('#tqSave').textContent = 'Save my fix'
   }
@@ -126,7 +127,7 @@ export function startTeach({ getKey, onTaught, getModel }) {
     const text = clean(q('#tqIn').value), list = load(), now = Date.now()
     const ex = { v: 1, q: 'Q404-0.1', t: text, ...current(), g: guess.g }
     ex.ok = guess.g !== 'a swap, but it missed a token' && same(current(), guess)
-    if (ex.i !== 'swap') { delete ex.a; delete ex.f; delete ex.fc; delete ex.to; delete ex.tc }
+    if (ex.i !== 'swap') { delete ex.f; delete ex.fc; delete ex.to; delete ex.tc }
     if (ex.fc === '') delete ex.fc; if (ex.tc === '') delete ex.tc
     const bad = check(ex); if (bad) { note(bad, true); return }
     if (list.some(e => e.ex.t.toLowerCase() === text.toLowerCase())) { note('You already taught this one. Try another way of saying it.', true); return }
