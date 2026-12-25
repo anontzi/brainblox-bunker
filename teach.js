@@ -17,6 +17,10 @@ const DAY = 864e5
 const early = typeof window !== 'undefined' && navigator.onLine ? fetch('q404.bin').then(r => r.ok ? r.arrayBuffer() : null).catch(() => null) : null
 
 // Wallet addresses never go on chain with a sentence: they become <address>.
+// Q404-0.1 once for the whole page: Teach Q404 uses it, and in Lite and Core the game's chat uses it to spot swap orders.
+let q404p = null
+export const loadQ404 = () => q404p ||= (early || Promise.resolve(null)).then(b => b || fetch('q404.bin').then(r => r.ok ? r.arrayBuffer() : null))
+  .then(b => b && createOrderModel(b)).catch(() => null)
 export const clean = text => String(text || '').replace(/0x[0-9a-fA-F]{40}|[1-9A-HJ-NP-Za-km-z]{32,44}/g, '<address>').replace(/\s+/g, ' ').trim().slice(0, MAX_LEN)
 // One example, with short keys to keep the memo small:
 // { v, q: the model that read it, t: text, i: 'swap' or 'other', a: amount or null, f, fc, to, tc: tokens and chains, g: what Q404 read, ok: Q404 was right }
@@ -107,8 +111,8 @@ export function startTeach({ getKey, onTaught, getModel }) {
     const text = clean(q('#tqIn').value)
     if (!text) { note('Write an order first.', true); return }
     note('Reading…')
-    try { model ||= getModel?.() || await (early || Promise.resolve(null)).then(b => b || fetch('q404.bin').then(r => r.arrayBuffer())).then(b => createOrderModel(b)) }
-    catch { note('Could not load Q404 (q404.bin). Turn your internet on once and reload; after that it works offline.', true); return }
+    model ||= getModel?.() || await loadQ404()
+    if (!model) { note('Could not load Q404 (q404.bin). Turn your internet on once and reload; after that it works offline.', true); return }
     const r = model.translate(text), fl = r.intent === 'swap' && fieldsOf(r.cmd)
     guess = fl ? { i: 'swap', ...fl } : r.intent === 'swap' ? { i: 'swap', a: null, f: TOKENS.includes(r.from) ? r.from : 'SOL', fc: '', to: 'USDC', tc: '' } : { i: 'other' }
     guess.g = fl ? cmdOf(guess) : r.intent === 'swap' ? 'a swap, but it missed a token' : 'not a swap order'

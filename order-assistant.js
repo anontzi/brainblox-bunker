@@ -163,7 +163,7 @@ export function createAssistant(model = null) {
     const unsure = t.sure < 0.6 ? '\n(Not fully sure. Check it, or type "clear" and say it another way.)' : ''
     return { ...r2, read: t.cmd, text: `I read that as: ${t.cmd}${usd}${unsure}\n\n${r2.text}` }
   }
-  return { reply: answer, get draft() { return { ...d } } }
+  return { reply: answer, get draft() { return { ...d } }, get active() { return !!(d.from || d.to) } }
 }
 
 export { fromUnits }
