@@ -86,7 +86,7 @@ export function rewardsScreen(root, key, { back, title = 'h1', onBound } = {}) {
         <label>Wallet</label><div class="mono">${bound.wallet}</div>
         <label>Edgenet tx</label><div class="mono">${bound.tx}</div>
         <a class="note" href="${explorer('tx', bound.tx)}" target="_blank" rel="noopener">View on explorer (needs internet)</a>
-        <div class="note">Rewards go only to this address. Keep your $BBLX there and keep playing: every 48 hours, XP synced and $BBLX held count together.</div>
+        <div class="note">Rewards go only to this address. Keep your $BBLX there and keep playing: each time the pool is filled, the XP you synced and the $BBLX you held since the last fill count together. What you earned stays yours if you sell later.</div>
         ${back ? '<div class="btns"><button class="ghost" id="back">Back</button></div>' : ''}`
       if (back) $('#back').onclick = () => { off(); back() }
       return
@@ -115,10 +115,10 @@ export function rewardsScreen(root, key, { back, title = 'h1', onBound } = {}) {
       <div class="note" style="font-size:14px;line-height:1.6;color:#1E1650">
       1. Paste the public address of the Solana wallet that holds your $BBLX. No wallet connection, no signing in your wallet.<br>
       2. It is bound to your ML-DSA key for good: one key, one wallet. Rewards only ever go to that address.<br>
-      3. Every 48 hours, the XP you sync and the $BBLX you hold count together: score = √XP × √$BBLX. Playing and holding are both needed.<br>
-      4. Your share of each period's pool is your score over everyone's, paid in SOL to your wallet once it reaches 0.01 SOL.</div>
+      3. Snapshots of the $BBLX you hold run all the time, at random moments. Each time the pool is filled, the XP you synced and the $BBLX you held since the last fill count together: score = √XP × √$BBLX. Playing and holding are both needed.<br>
+      4. Your share of each fill is your score over everyone's, sent in SOL to your wallet once it reaches 0.01 SOL. Nothing to claim, and nothing expires: if you sell, the time you held still counts at the next fill.</div>
       <label for="wl">Solana address</label><input id="wl" placeholder="Opens when rewards start" disabled>
-      <div class="warn">Binding is not open yet. The first period and the final rules will be announced on X first. Nothing is promised until then.</div>
+      <div class="warn">Binding is not open yet. The start and the final rules will be announced on X first. Nothing is promised until then.</div>
       <div class="btns">${back ? '<button class="ghost" id="back">Back</button>' : ''}<button class="go" disabled>Coming soon</button></div>`
     if (back) $('#back').onclick = () => back()
   }
