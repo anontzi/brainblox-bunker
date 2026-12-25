@@ -27,6 +27,8 @@ const u32 = n => new Uint8Array(new Uint32Array([n]).buffer)
 const u16 = n => new Uint8Array(new Uint16Array([n]).buffer)
 const onCurve = a => { try { ed25519.Point.fromBytes(a); return true } catch { return false } }
 export const BOARD = sha256(enc.encode(BOARD_SEED))
+// Teach Q404 examples go to their own board, so many of them never push XP syncs out of the leaderboard's latest page
+export const TEACH_BOARD = sha256(enc.encode('brainblox teach board v1'))
 
 export function keyFromSeed(seed) {
   const keys = ml_dsa44.keygen(seed), kh = sha256(keys.publicKey)
@@ -64,10 +66,10 @@ export const airdrop = (key, url) => rpc('requestAirdrop', [key.address, 1e9], u
 export const explorer = (kind, id, url = RPC) => `https://explorer.solana.com/${kind}/${id}?cluster=custom&customUrl=${encodeURIComponent(url)}`
 
 // A v2 transaction signed only with ML-DSA-44: send 0 lamports to yourself, plus a readable memo.
-export async function sendMemo(key, text, url = RPC) {
+export async function sendMemo(key, text, url = RPC, board = BOARD) {
   const { value } = await rpc('getLatestBlockhash', [{ commitment: 'confirmed' }], url)
   const memo = enc.encode(text), transfer = cat(u32(2), new Uint8Array(8))
-  const msg = cat([130, 1, 0, 3], u32(0b1100), unb58(value.blockhash), [2, 4], key.addr, new Uint8Array(32), unb58(MEMO), BOARD,
+  const msg = cat([130, 1, 0, 3], u32(0b1100), unb58(value.blockhash), [2, 4], key.addr, new Uint8Array(32), unb58(MEMO), board,
     u32(50000), u32(1048576), [1, 2], u16(transfer.length), [2, 0], u16(memo.length), [0, 0], transfer, memo)
   const sig = ml_dsa44.sign(msg, key.keys.secretKey, { context: key.addr })
   const tx = cat(msg, [1, key.bump], key.keys.publicKey, sig)

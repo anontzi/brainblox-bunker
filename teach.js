@@ -1,14 +1,17 @@
 // Teach Q404: players write swap orders the way they would say them, in any language, and fix what Brainblox
 // Q404-0.1 got wrong. Each example is kept in this browser, signed with the player's ML-DSA-44 key when it is sent
-// as a memo on Solana Edgenet, and earns XP. tools/build-dataset.mjs reads every example from the chain, filters
+// as a memo on Solana Edgenet (on its own board account, TEACH_BOARD, apart from XP syncs), and earns XP. tools/build-dataset.mjs reads every example from the chain, filters
 // them with the same rules as check() below, and builds the training dataset for the next model, which goes on
 // Solana mainnet with tools/upload-dataset.mjs.
 import { createOrderModel } from './q404.js'
-import { sendMemo, balance, airdrop, explorer } from './edgenet.js'
+import { sendMemo, balance, airdrop, explorer, rpc, TEACH_BOARD } from './edgenet.js'
 
 export const TOKENS = ['SOL', 'USDC', 'USDT', 'ETH', 'BNB', 'USDG', 'USDe']
 export const CHAINS = ['solana', 'ethereum', 'base', 'bsc', 'robinhood']
 export const MAX_LEN = 140, DAILY = 30, XP_EACH = 5
+// Examples in the box, a different language each time it opens: any language works
+export const SAMPLES = ['swpa ne kee 0.2 sol naar usdc aub', 'échange 0,5 sol contre usdc stp', 'tausche 10 usdc gegen eth auf base',
+  'обменяй 0.2 sol на usdc', '把0.2个sol换成usdc', 'cambia 1 sol a usdt porfa', '0.3 solを usdcに交換して', 'troca 50 usdc por sol']
 const DAY = 864e5
 // The game is played offline, so q404.bin is fetched as soon as this module loads, while the page is still online.
 const early = typeof window !== 'undefined' && navigator.onLine ? fetch('q404.bin').then(r => r.ok ? r.arrayBuffer() : null).catch(() => null) : null
@@ -45,7 +48,7 @@ export function fieldsOf(cmd) {
 export const cmdOf = ex => ex.i !== 'swap' ? 'not a swap order' : `swap ${ex.a != null ? ex.a + ' ' : ''}${ex.f}${ex.fc ? ' on ' + ex.fc : ''} → ${ex.to}${ex.tc ? ' on ' + ex.tc : ''}`
 
 export function startTeach({ getKey, onTaught, getModel }) {
-  let model = null, open = false, guess = null
+  let model = null, open = false, guess = null, n = Math.floor(Math.random() * SAMPLES.length)
   const store = () => `brainblox-teach-${getKey()?.address}`
   const load = () => { try { return JSON.parse(localStorage.getItem(store()) || '[]') } catch { return [] } }
   const save = list => { try { localStorage.setItem(store(), JSON.stringify(list)) } catch {} }
@@ -68,7 +71,7 @@ export function startTeach({ getKey, onTaught, getModel }) {
   const box = document.createElement('div'); box.id = 'teach'; box.className = 'box'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Teach Q404')
   box.innerHTML = `<b class="t">Teach Q404</b> <span class="d">(Esc closes)</span>
     <p>Write a swap order the way you would say it, in any language, with slang or typos. Q404 reads it, and you fix anything it got wrong. Each example earns ${XP_EACH} XP and goes into the training data for the next version, which ships with its full dataset on Solana mainnet.</p>
-    <textarea id="tqIn" maxlength="${MAX_LEN}" placeholder="e.g. swpa ne kee 0.2 sol naar usdc aub"></textarea>
+    <textarea id="tqIn" maxlength="${MAX_LEN}" placeholder=""></textarea>
     <div class="row"><button id="tqRead">Read it</button><span class="d" id="tqLen"></span></div>
     <div class="out" id="tqOut" hidden>
       <div class="g">Q404 read<b id="tqG"></b></div>
@@ -143,11 +146,23 @@ export function startTeach({ getKey, onTaught, getModel }) {
       let last = ''
       for (const [n, e] of todo.entries()) {
         note(`Signing with ML-DSA-44 and sending ${n + 1} of ${todo.length}…`)
-        e.tx = last = await sendMemo(key, teachMemo(e.ex)); save(list)
+        e.tx = last = await sendMemo(key, teachMemo(e.ex), undefined, TEACH_BOARD); save(list)
       }
-      note(`Sent ${todo.length} to Edgenet. <a href="${explorer('tx', last)}" target="_blank" rel="noopener">View the last one ↗</a>`)
+      checked = true; note(`Sent ${todo.length} to Edgenet. <a href="${explorer('tx', last)}" target="_blank" rel="noopener">View the last one ↗</a>`)
     } catch (err) { note(`Sending failed (${err.message}). What was not sent stays saved here; try again in a moment.`, true) }
     btn.disabled = false; draw()
+  }
+  // Solana resets Edgenet now and then, which wipes every memo. When online, check that the last example sent is still
+  // on chain; if it is gone, every example counts as not sent again, so one Send puts them back (they stay saved here).
+  let checked = false
+  async function recheck() {
+    const list = load(), last = [...list].reverse().find(e => e.tx)
+    if (checked || !last || !navigator.onLine) return
+    try {
+      const st = (await rpc('getSignatureStatuses', [[last.tx], { searchTransactionHistory: true }])).value[0]
+      checked = true
+      if (!st) { for (const e of list) e.tx = null; save(list); note('Edgenet was reset, so your sent examples are gone from the chain. They are still saved here: press Send to put them back.', true); draw() }
+    } catch {}
   }
   function draw() {
     const list = load(), wait = list.filter(e => !e.tx).length
@@ -160,12 +175,12 @@ export function startTeach({ getKey, onTaught, getModel }) {
   q('#tqIn').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); read() } }
   q('#tqRead').onclick = read; q('#tqSave').onclick = keep; q('#tqSend').onclick = send; q('#tqClose').onclick = () => toggle(false)
   box.addEventListener('keydown', e => { if (e.key === 'Escape') toggle(false); e.stopPropagation() })
-  addEventListener('online', draw); addEventListener('offline', draw)
+  addEventListener('online', () => { draw(); recheck() }); addEventListener('offline', draw)
 
   function toggle(on = !open) {
     if (on && !getKey()) return
     open = on; box.style.display = on ? 'block' : 'none'
-    if (on) { document.exitPointerLock?.(); draw(); setTimeout(() => q('#tqIn').focus(), 30) }
+    if (on) { recheck(); q('#tqIn').placeholder = 'e.g. ' + SAMPLES[n++ % SAMPLES.length]; document.exitPointerLock?.(); draw(); setTimeout(() => q('#tqIn').focus(), 30) }
   }
   return { get open() { return open }, toggle, _read: read, _keep: keep }
 }

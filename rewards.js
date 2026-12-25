@@ -25,10 +25,10 @@ export function savedBind(key) { try { return JSON.parse(localStorage.getItem(ST
 const remember = (key, v) => { try { localStorage.setItem(STORE(key), JSON.stringify(v)) } catch {} }
 
 // Every memo on the board, oldest first: [{ sig, memo, t }]. Edgenet returns the memo with each signature.
-export async function readBoard(url) {
+export async function readBoard(url, board = BOARD) {
   const all = []; let before
   for (;;) {
-    const page = (await rpc('getSignaturesForAddress', [b58(BOARD), { limit: 1000, ...(before ? { before } : {}) }], url)).filter(Boolean)
+    const page = (await rpc('getSignaturesForAddress', [b58(board), { limit: 1000, ...(before ? { before } : {}) }], url)).filter(Boolean)
     all.push(...page.filter(s => !s.err).map(s => ({ sig: s.signature, memo: memoText(s.memo), t: (s.blockTime || 0) * 1000 })))
     if (page.length < 1000) break; before = page[page.length - 1].signature
   }
