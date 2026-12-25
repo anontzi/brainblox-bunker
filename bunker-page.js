@@ -9,6 +9,7 @@ import { ensureKey, confirmPin } from './auth.js'
 import { rewardsScreen, savedBind, REWARDS_LIVE } from './rewards.js'
 import { createAssistant, HELP, EXAMPLES } from './order-assistant.js'
 import { loadOrderModel } from './q404.js'
+import { startTeach } from './teach.js'
 
 let RELAYER = 'https://swap.brainblox.world'
 try { RELAYER = localStorage.getItem('brainblox-relayer') || RELAYER } catch {}
@@ -375,6 +376,9 @@ function tab(t) {
   if (t === 'rewards') { onNet = () => {}; scrollTo(0, 0); rewardsScreen(app, key, { onBound: () => { tabs.querySelector('[data-t="rewards"]').textContent = 'Rewards wallet ✓' } }); return }
   const current = load(); current?.quote ? deposit(current) : current ? signed(current) : form()
 }
+// Teach Q404 opens over the current tab: examples for the next model's training data (teach.js)
+let readyModel = null; orderModel.then(m => { readyModel = m })
+const teach = startTeach({ getKey: () => key, getModel: () => readyModel })
 tabs.hidden = false
-tabs.onclick = e => { const t = e.target.closest('button')?.dataset.t; if (t && !syncing) tab(t) }
+tabs.onclick = e => { const t = e.target.closest('button')?.dataset.t; if (t === 'teach') return teach.toggle(true); if (t && !syncing) tab(t) }
 tab('swap')

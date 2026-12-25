@@ -11,6 +11,9 @@ It is a PWA. Open it once with the internet on and every file is kept on your de
 4. **Sync.** Turn the internet on. A memo `bbx swap v1 <sha256 of the order>` goes to Solana Edgenet in a transaction signed with the same ML-DSA key. The swap relayer checks that memo, then asks NEAR Intents 1Click for a quote with a deposit address.
 5. **Deposit, offline again.** Turn the internet off. Send the deposit from any wallet or exchange, for example by scanning the QR with your phone wallet. 1Click swaps and delivers to your recipient, or refunds to your refund address.
 
+
+**Teach Q404.** The Teach Q404 tab helps train the next version of our model: write a swap order in any language (`swpa ne kee 0.2 sol naar usdc aub`), press ✓ if Q404 read it right or fix it, and press Send. Each example earns 5 XP and goes to Solana Edgenet as a memo signed with your ML-DSA-44 key; wallet addresses are replaced with `<address>`. Every new version of Q404 ships with its full training dataset on Solana mainnet. [How it works](https://github.com/anontzi/brainblox#teach-q404)
+
 Neither the app nor the relayer ever holds your coins. Brainblox takes no fee; only the 1Click fee applies.
 
 What you can swap: SOL, USDC and USDT on Solana; ETH, USDC and USDT on Ethereum; ETH and USDC on Base; BNB, USDC and USDT on BNB Chain; ETH, USDG and USDe on Robinhood Chain.
