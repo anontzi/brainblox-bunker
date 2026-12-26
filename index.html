@@ -23,6 +23,17 @@ header{display:flex;justify-content:space-between;align-items:center;gap:10px;ma
 .brand img{width:30px;height:32px}
 .net{font-size:13px;font-weight:600;padding:5px 12px;border:2px solid var(--ink);border-radius:999px;background:var(--mint)}
 .net.on{background:var(--yel)}
+.hr{display:flex;align-items:center;gap:8px}
+.vbtn{font-size:13px;font-weight:600;padding:5px 12px;border:2px solid var(--ink);border-radius:999px;background:#fff;box-shadow:0 2px 0 var(--ink)}
+.vbtn.on{background:var(--ink);color:#fff}
+.vbtn,.net{white-space:nowrap}
+.tdrop{position:relative;display:none}
+
+.tmenu{position:absolute;right:0;top:calc(100% + 8px);z-index:30;list-style:none;margin:0;padding:6px;min-width:200px;background:#fff;border:2px solid var(--ink);border-radius:14px;box-shadow:4px 4px 0 var(--ink)}
+.tmenu button{display:block;width:100%;text-align:left;border:0;border-radius:9px;padding:9px 10px;background:none;box-shadow:none}
+.tmenu button:hover{background:var(--lav)}
+@media(max-width:640px){.tabs{display:none!important}.tdrop:not([hidden]){display:inline-block}#vaultBtn{display:none}}
+@media(max-width:440px){.brand{font-size:22px;white-space:nowrap}.brand img{width:24px;height:26px}.hr{gap:6px}.vbtn,.net{padding:4px 9px;font-size:12px}}
 main{max-width:900px;margin:0 auto;padding:0 16px 40px}
 .card{background:#fff;border:2px solid var(--ink);border-radius:18px;box-shadow:6px 6px 0 var(--ink);padding:20px 22px}
 h1{font:400 42px/1 'Jersey 10',sans-serif}
@@ -56,6 +67,21 @@ button:disabled{opacity:.45;cursor:default}
 .warn b{display:block;font:400 26px/1.1 'Jersey 10',sans-serif}
 .err{color:#c4135a;font-size:13px;margin-top:8px;min-height:1.3em}
 .note{font-size:12.5px;color:#4b3f75;margin-top:10px}
+.addr{font:13px 'JetBrains Mono',monospace;background:var(--lav);border:2px solid var(--ink);border-radius:10px;padding:8px 10px;word-break:break-all}
+.vgrid{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:start}
+.blur{filter:blur(5px);user-select:none;pointer-events:none}
+.warn.soon{background:#E2DCFF}
+.vgrid canvas{width:170px;height:170px;border:2px solid var(--ink);border-radius:12px}
+.vstats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.vstats div{background:var(--lav);border:2px solid var(--ink);border-radius:12px;padding:10px 12px}
+.vstats b{display:block;font:400 28px 'Jersey 10',sans-serif}
+.vh{font:400 26px 'Jersey 10',sans-serif;margin:18px 0 6px}
+.vhist{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+.vhist li{display:flex;justify-content:space-between;gap:10px;border:2px solid var(--ink);border-radius:10px;padding:8px 12px;font-size:14px}
+.side p{font-size:13.5px;margin:6px 0 10px}
+a.ghost{display:inline-flex;align-items:center;text-decoration:none;color:var(--ink);font:600 15px Inter,sans-serif;padding:11px 20px;border-radius:999px;border:2px solid var(--ink);background:#fff}
+@media(max-width:640px){.vgrid{grid-template-columns:1fr}.vgrid canvas{width:150px;height:150px}.vstats{grid-template-columns:1fr 1fr 1fr}.vstats b{font-size:22px}}
+@media(max-width:640px){.btns>button,.btns>a{white-space:nowrap}.btns .go{flex:1 1 auto}}
 .mono{font:14px 'JetBrains Mono',monospace;word-break:break-all;background:var(--lav);border:2px solid var(--ink);border-radius:10px;padding:8px 10px;margin:3px 0 6px}
 .dep{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:start;margin-top:12px}
 .dep canvas{width:180px;height:180px;border:2px solid var(--ink);border-radius:12px;image-rendering:pixelated}
@@ -78,7 +104,7 @@ a{color:var(--vio)}
 @media(max-width:640px){.msg td:first-child{white-space:normal}}
 @media(max-width:640px){.two,.dep{grid-template-columns:1fr}.dep canvas{margin:auto}}
 </style></head><body>
-<header><a class="brand" href="https://brainblox.world"><img src="logo.svg" alt="">Brainblox Bunker</a><span class="net" id="netPill"></span></header>
+<header><a class="brand" href="https://brainblox.world"><img src="logo.svg" alt="">Brainblox Bunker</a><span class="hr"><button class="vbtn" id="vaultBtn" hidden>🔐 Vault</button><span class="tdrop" id="tdrop" hidden><button class="vbtn on tcur" id="tcur" aria-haspopup="true" aria-expanded="false"><span>🔐 Vault</span> ▾</button><ul class="tmenu" id="tmenu" hidden></ul></span><span class="net" id="netPill"></span></span></header>
 <main><nav class="tabs" id="tabs" hidden><button data-t="assistant">Assistant</button><button data-t="swap" class="on">Swap</button><button data-t="rewards">Rewards wallet</button><button data-t="teach">Teach Q404</button></nav><div class="card" id="app">Loading…</div></main>
 <script type="module" src="bunker-page.js"></script>
 <script>

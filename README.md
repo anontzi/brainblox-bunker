@@ -16,6 +16,8 @@ It is a PWA. Open it once with the internet on and every file is kept on your de
 
 **Rewards wallet.** The Rewards wallet tab binds the Solana wallet that holds your $BBLX to your ML-DSA key: paste its public address and tick that it is for good, and one memo signed with your key goes to Solana Edgenet. No wallet connection, nothing to sign in your wallet. Snapshots of $BBLX held run every 4 hours; payouts start once the final rules are announced. Details: [Rewards in the game repo](https://github.com/anontzi/brainblox#rewards).
 
+**Vault (open relay, Solana devnet), coming soon.** The Vault button next to Online/Offline opens your open relay vault: one vault per ML-DSA-44 key, made by sending SOL to its address and pressing Activate, with orders signed offline with your PIN and posted to the open relay yard on Solana Edgenet, where anyone can execute them (the official relayer runs any order nobody executes within 120 seconds). While our team tests it, the Vault can be looked at but not used: every action is locked. On phones the tabs move into a dropdown in the header. Details: [brainblox-openrelay](https://github.com/anontzi/brainblox-openrelay).
+
 Neither the app nor the relayer ever holds your coins. Brainblox takes no fee; only the 1Click fee applies.
 
 What you can swap: SOL, USDC and USDT on Solana; ETH, USDC and USDT on Ethereum; ETH and USDC on Base; BNB, USDC and USDT on BNB Chain; ETH, USDG and USDe on Robinhood Chain.

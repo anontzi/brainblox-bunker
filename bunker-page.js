@@ -10,6 +10,7 @@ import { rewardsScreen, savedBind, REWARDS_LIVE, recheckBind } from './rewards.j
 import { createAssistant, HELP, EXAMPLES } from './order-assistant.js'
 import { loadOrderModel } from './q404.js'
 import { startTeach } from './teach.js'
+import { createVault } from './vault.js'
 
 let RELAYER = 'https://swap.brainblox.world'
 try { RELAYER = localStorage.getItem('brainblox-relayer') || RELAYER } catch {}
@@ -367,19 +368,38 @@ function review(o) {
   tab('swap')
 }
 
-// Tabs: Assistant, Swap and Rewards wallet. Swap reopens the current order where it was; a reload does the same.
+// Tabs: Assistant, Swap and Rewards wallet; the Vault (open relay, devnet) opens from the button next to Online/Offline. Swap reopens the current order where it was; a reload does the same.
 const tabs = document.getElementById('tabs')
 let syncing = false
+const vaultBtn = document.getElementById('vaultBtn')
 function tab(t) {
   tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === t))
+  vaultBtn.classList.toggle('on', t === 'vault')
+  paintDrop(t)
   tabs.querySelector('[data-t="rewards"]').textContent = !REWARDS_LIVE ? 'Rewards · soon' : savedBind(key) ? 'Rewards wallet ✓' : 'Rewards wallet'
   if (t === 'assistant') return chatScreen()
+  if (t === 'vault') return vault.open()
   if (t === 'rewards') { onNet = () => {}; scrollTo(0, 0); rewardsScreen(app, key, { onBound: () => { tabs.querySelector('[data-t="rewards"]').textContent = 'Rewards wallet ✓' } }); return }
   const current = load(); current?.quote ? deposit(current) : current ? signed(current) : form()
 }
+const vault = createVault({ app, key, screen, gateScreen, confirmPin })
 // Teach Q404 opens over the current tab: examples for the next model's training data (teach.js)
 let readyModel = null; orderModel.then(m => { readyModel = m })
 const teach = startTeach({ getKey: () => key, getModel: () => readyModel })
+// On phones the tabs are one dropdown in the header, where the Vault button is: it shows the current tab, its menu the others.
+const tdrop = document.getElementById('tdrop'), tcur = document.getElementById('tcur'), tmenu = document.getElementById('tmenu')
+function paintDrop(t) {
+  const all = [...tabs.querySelectorAll('button')]
+  const items = [{ t: 'vault', label: '🔐 Vault' }, ...all.map(b => ({ t: b.dataset.t, label: b.textContent }))]
+  tcur.querySelector('span').textContent = items.find(i => i.t === t)?.label || ''
+  tmenu.innerHTML = items.filter(i => i.t !== t).map(i => `<li><button data-t="${i.t}">${i.label}</button></li>`).join('')
+}
+tcur.onclick = e => { e.stopPropagation(); tmenu.hidden = !tmenu.hidden; tcur.setAttribute('aria-expanded', String(!tmenu.hidden)) }
+tmenu.onclick = e => { const t = e.target.closest('button')?.dataset.t; tmenu.hidden = true; if (t === 'teach') return teach.toggle(true); if (t && !syncing) tab(t) }
+document.addEventListener('click', e => { if (!e.target.closest('#tdrop')) tmenu.hidden = true })
 tabs.hidden = false
+tdrop.hidden = false
+vaultBtn.hidden = false
+vaultBtn.onclick = () => { if (!syncing) tab('vault') }
 tabs.onclick = e => { const t = e.target.closest('button')?.dataset.t; if (t === 'teach') return teach.toggle(true); if (t && !syncing) tab(t) }
-tab('swap')
+tab(load() ? 'swap' : 'vault')   // opens on the Vault, or on the swap order still in progress

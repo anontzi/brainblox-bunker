@@ -43,6 +43,8 @@ const css = `
 #au .words{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0;user-select:none}
 #au .words span{background:#F4F1FF;border:2px solid #d9ceff;border-radius:10px;padding:6px 8px;font:14px 'JetBrains Mono',monospace;white-space:nowrap}
 #au .words i{font-style:normal;color:#9b8cff;margin-right:6px;font-size:12px}
+#au .same{background:#EEF0FF;border:2px dashed #3B2FC9;border-radius:12px;padding:10px 14px;font-size:14px;margin:10px 0}
+#au .same b{font-weight:600}
 #au .warn{background:#FFE98A;border:2px solid #1E1650;border-radius:12px;padding:10px 14px;font-size:14px;margin:10px 0}
 #au .dots{display:flex;gap:12px;justify-content:center;margin:14px 0 10px}
 #au .dots i{width:18px;height:18px;border-radius:50%;border:2px solid #1E1650;background:#fff}
@@ -125,10 +127,17 @@ export function ensureKey() {
     const finish = () => { root.remove(); st.remove(); resolve(key) }
 
     const NOT_WALLET = 'These 24 words are your Brainblox post-quantum key. They are not a Solana wallet phrase: do not put them into Phantom or any other wallet.'
+    // The browser and the terminal version (localhost) keep separate storage, so each one starts with no key.
+    // A new key there is a different player; the same 24 words bring back the same key.
+    const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
+    const SAME_WORDS = local
+      ? '<b>Already played in the browser?</b> Press <b>I have 24 words</b> and type the same words, so you keep the same key, XP and rewards. A new key here is a new player.'
+      : '<b>Played before on another device or in the terminal version?</b> Press <b>I have 24 words</b> and type the same words, so you keep the same key, XP and rewards.'
     function welcome() {
       root.innerHTML = `<div class="card"><span class="hand">post-quantum login</span><h2>Your ML-DSA key</h2>
         <p>Brainblox players sign in with an ML-DSA-44 key, a post-quantum signature. It is made here, in your browser, and never leaves it. You get 24 words to write down so you can bring it back on any device.</p>
         <div class="row"><button class="go" id="mk">Create my key</button><button id="imw">I have 24 words</button></div>
+        <div class="same">${SAME_WORDS}</div>
         <p class="note">No email, no password, no server of ours.</p></div>`
       root.querySelector('#mk').onclick = () => showWords(crypto.getRandomValues(new Uint8Array(32)))
       root.querySelector('#imw').onclick = importWords
