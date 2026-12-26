@@ -9,6 +9,7 @@ import { seedToWords, wordsToSeed } from './phrase.js'
 const STORE = 'brainblox-mldsa-seed'          // older, unlocked copy: moved under a PIN on the next sign-in
 const LOCKED = 'brainblox-mldsa-locked'
 const TRIES = 'brainblox-pin-tries'
+const ADDRESS = 'brainblox-mldsa-address'   // the key's public address, kept in the clear so a key can be recognised without the PIN
 const PIN_LEN = 6
 const te = new TextEncoder()
 const b64 = u => btoa(String.fromCharCode(...u)), unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0))
@@ -124,7 +125,7 @@ export function ensureKey() {
     try { locked = localStorage.getItem(LOCKED); const s = localStorage.getItem(STORE); if (s) key = keyFromHex(s) } catch {}
     // After a new key, 24 words, or an older unlocked key: pick a PIN, then the seed is kept only under it.
     const save = () => setPin()
-    const finish = () => { root.remove(); st.remove(); resolve(key) }
+    const finish = () => { root.remove(); st.remove(); try { localStorage.setItem(ADDRESS, key.address) } catch {} resolve(key) }
 
     const NOT_WALLET = 'These 24 words are your Brainblox post-quantum key. They are not a Solana wallet phrase: do not put them into Phantom or any other wallet.'
     // The browser and the terminal version (localhost) keep separate storage, so each one starts with no key.

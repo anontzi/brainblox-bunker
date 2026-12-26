@@ -1,114 +1,28 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Brainblox Bunker</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="manifest" href="manifest.webmanifest">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="canonical" href="https://bunker.brainblox.world/">
-<meta name="theme-color" content="#3B2FC9">
-<meta name="description" content="Sign a swap offline with your ML-DSA-44 key, go online only to sync it, then turn your internet off again.">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brainblox Bunker moved to brainblox.world/bunker</title>
+<link rel="canonical" href="https://brainblox.world/bunker"><link rel="icon" href="favicon.svg"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
-@font-face{font-family:'Jersey 10';src:url(vendor/fonts/jersey-10-latin-400-normal.woff2) format('woff2');size-adjust:122%}
-@font-face{font-family:Inter;font-weight:400;src:url(vendor/fonts/inter-latin-400-normal.woff2) format('woff2')}
-@font-face{font-family:Inter;font-weight:600;src:url(vendor/fonts/inter-latin-600-normal.woff2) format('woff2')}
-@font-face{font-family:Caveat;font-weight:700;src:url(vendor/fonts/caveat-latin-700-normal.woff2) format('woff2')}
-@font-face{font-family:'JetBrains Mono';src:url(vendor/fonts/jetbrains-mono-latin-400-normal.woff2) format('woff2')}
-:root{--ink:#1E1650;--vio:#3B2FC9;--lav:#F4F1FF;--soft:#ECE9FF;--yel:#FFE98A;--mint:#9dffbe}
-*{box-sizing:border-box;margin:0;padding:0}
-body{font:400 15px/1.45 Inter,system-ui,sans-serif;color:var(--ink);background:var(--lav);min-height:100vh}
-header{display:flex;justify-content:space-between;align-items:center;gap:10px;max-width:900px;margin:0 auto;padding:16px}
-.brand{display:flex;align-items:center;gap:8px;font:400 28px 'Jersey 10',sans-serif;color:var(--ink);text-decoration:none}
-.brand img{width:30px;height:32px}
-.net{font-size:13px;font-weight:600;padding:5px 12px;border:2px solid var(--ink);border-radius:999px;background:var(--mint)}
-.net.on{background:var(--yel)}
-.hr{display:flex;align-items:center;gap:8px}
-.vbtn{font-size:13px;font-weight:600;padding:5px 12px;border:2px solid var(--ink);border-radius:999px;background:#fff;box-shadow:0 2px 0 var(--ink)}
-.vbtn.on{background:var(--ink);color:#fff}
-.vbtn,.net{white-space:nowrap}
-.tdrop{position:relative;display:none}
-
-.tmenu{position:absolute;right:0;top:calc(100% + 8px);z-index:30;list-style:none;margin:0;padding:6px;min-width:200px;background:#fff;border:2px solid var(--ink);border-radius:14px;box-shadow:4px 4px 0 var(--ink)}
-.tmenu button{display:block;width:100%;text-align:left;border:0;border-radius:9px;padding:9px 10px;background:none;box-shadow:none}
-.tmenu button:hover{background:var(--lav)}
-@media(max-width:640px){.tabs{display:none!important}.tdrop:not([hidden]){display:inline-block}#vaultBtn{display:none}}
-@media(max-width:440px){.brand{font-size:22px;white-space:nowrap}.brand img{width:24px;height:26px}.hr{gap:6px}.vbtn,.net{padding:4px 9px;font-size:12px}}
-main{max-width:900px;margin:0 auto;padding:0 16px 40px}
-.card{background:#fff;border:2px solid var(--ink);border-radius:18px;box-shadow:6px 6px 0 var(--ink);padding:20px 22px}
-h1{font:400 42px/1 'Jersey 10',sans-serif}
-.sub{color:#4b3f75;margin:4px 0 14px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.side{border:2px solid var(--ink);border-radius:14px;padding:10px 12px 14px;background:var(--lav)}
-.side>b{font:400 24px 'Jersey 10',sans-serif}
-.row{display:grid;grid-template-columns:1.2fr 1fr;gap:8px}
-label{display:block;font-size:12px;font-weight:600;color:#4b3f75;margin:8px 0 3px}
-select,input{width:100%;font:600 15px Inter,sans-serif;color:var(--ink);padding:9px 10px;border:2px solid var(--ink);border-radius:12px;background:#fff}
-input.bad{border-color:#E8336F;box-shadow:0 0 0 3px #ffd0de}
-.est{font-size:12.5px;color:#4b3f75;margin-top:5px;min-height:1.3em}
-.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
-button{font:600 15px Inter,sans-serif;padding:11px 20px;border-radius:999px;border:2px solid var(--ink);background:#fff;color:var(--ink);cursor:pointer}
-button.go{background:var(--vio);color:#fff;box-shadow:0 3px 0 var(--ink);flex:1}
-button:disabled{opacity:.45;cursor:default}
-.warn{background:var(--yel);border:2px solid var(--ink);border-radius:12px;padding:12px 14px;margin-top:14px}
-.warn.ok{background:var(--mint)}
-#app{position:relative}
-.ngate{position:absolute;inset:0;z-index:5;display:flex;align-items:flex-start;justify-content:center;padding:70px 18px 18px;background:rgba(244,241,255,.82);backdrop-filter:blur(3px);border-radius:16px}
-.ngate[hidden]{display:none}
-.ngate .box{width:min(460px,100%);background:var(--yel);border:2px solid var(--ink);border-radius:16px;box-shadow:5px 5px 0 var(--ink);padding:18px 20px;text-align:center}
-.ngate .box.on{background:var(--mint)}
-.ngate .box.wait{background:#fff}
-.ngate .rdy{display:inline-block;font:600 13px Inter,sans-serif;background:var(--mint);border:2px solid var(--ink);border-radius:999px;padding:2px 10px;margin-bottom:8px}
-.ngate svg{width:56px;height:56px;margin:0 auto 6px;display:block}
-.ngate b{display:block;font:400 34px/1.05 'Jersey 10',sans-serif;margin-bottom:6px}
-.ngate p{margin:0}
-.ngate .btns{justify-content:center;margin-top:12px}
-.gated[inert]{filter:grayscale(.6);opacity:.55}
-.warn b{display:block;font:400 26px/1.1 'Jersey 10',sans-serif}
-.err{color:#c4135a;font-size:13px;margin-top:8px;min-height:1.3em}
-.note{font-size:12.5px;color:#4b3f75;margin-top:10px}
-.addr{font:13px 'JetBrains Mono',monospace;background:var(--lav);border:2px solid var(--ink);border-radius:10px;padding:8px 10px;word-break:break-all}
-.vgrid{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:start}
-.blur{filter:blur(5px);user-select:none;pointer-events:none}
-.warn.soon{background:#E2DCFF}
-.vgrid canvas{width:170px;height:170px;border:2px solid var(--ink);border-radius:12px}
-.vstats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
-.vstats div{background:var(--lav);border:2px solid var(--ink);border-radius:12px;padding:10px 12px}
-.vstats b{display:block;font:400 28px 'Jersey 10',sans-serif}
-.vh{font:400 26px 'Jersey 10',sans-serif;margin:18px 0 6px}
-.vhist{list-style:none;padding:0;margin:0;display:grid;gap:6px}
-.vhist li{display:flex;justify-content:space-between;gap:10px;border:2px solid var(--ink);border-radius:10px;padding:8px 12px;font-size:14px}
-.side p{font-size:13.5px;margin:6px 0 10px}
-a.ghost{display:inline-flex;align-items:center;text-decoration:none;color:var(--ink);font:600 15px Inter,sans-serif;padding:11px 20px;border-radius:999px;border:2px solid var(--ink);background:#fff}
-@media(max-width:640px){.vgrid{grid-template-columns:1fr}.vgrid canvas{width:150px;height:150px}.vstats{grid-template-columns:1fr 1fr 1fr}.vstats b{font-size:22px}}
-@media(max-width:640px){.btns>button,.btns>a{white-space:nowrap}.btns .go{flex:1 1 auto}}
-.mono{font:14px 'JetBrains Mono',monospace;word-break:break-all;background:var(--lav);border:2px solid var(--ink);border-radius:10px;padding:8px 10px;margin:3px 0 6px}
-.dep{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:start;margin-top:12px}
-.dep canvas{width:180px;height:180px;border:2px solid var(--ink);border-radius:12px;image-rendering:pixelated}
-.big{font:400 34px/1 'Jersey 10',sans-serif}
-.small{padding:6px 12px;font-size:13px}
-a{color:var(--vio)}
-.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}.tabs[hidden]{display:none}
-.tabs button{flex:0 0 auto;box-shadow:0 3px 0 var(--ink)}.tabs button.on{background:var(--ink);color:#fff}
-.tabs button:disabled{opacity:.45}
-.chat{display:flex;flex-direction:column;gap:8px;height:min(52vh,460px);overflow-y:auto;padding:12px;border:2px solid var(--ink);border-radius:14px;background:var(--lav);margin-top:4px}
-.msg{max-width:85%;padding:9px 12px;border:2px solid var(--ink);border-radius:14px;white-space:pre-wrap;word-break:break-word;font-size:14.5px}
-.msg.me{align-self:flex-end;background:var(--vio);color:#fff;border-bottom-right-radius:4px}
-.msg.bot.net{background:var(--yel)}
-.msg.bot{align-self:flex-start;background:#fff;border-bottom-left-radius:4px}
-.msg .ex{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.msg .ex button,.chips button{padding:5px 10px;font:600 12.5px 'JetBrains Mono',monospace;background:var(--soft);border-width:1.5px}
-.msg table{border-collapse:collapse;margin-top:6px;font-size:13px}.msg td{padding:3px 8px 3px 0;vertical-align:top}.msg td:first-child{font:13px 'JetBrains Mono',monospace;white-space:nowrap;color:var(--vio)}
-.ask{display:flex;gap:8px;margin-top:10px}.ask input{flex:1}.ask button{flex:0 0 auto}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-@media(max-width:640px){.msg td:first-child{white-space:normal}}
-@media(max-width:640px){.two,.dep{grid-template-columns:1fr}.dep canvas{margin:auto}}
-</style></head><body>
-<header><a class="brand" href="https://brainblox.world"><img src="logo.svg" alt="">Brainblox Bunker</a><span class="hr"><button class="vbtn" id="vaultBtn" hidden>🔐 Vault</button><span class="tdrop" id="tdrop" hidden><button class="vbtn on tcur" id="tcur" aria-haspopup="true" aria-expanded="false"><span>🔐 Vault</span> ▾</button><ul class="tmenu" id="tmenu" hidden></ul></span><span class="net" id="netPill"></span></span></header>
-<main><nav class="tabs" id="tabs" hidden><button data-t="assistant">Assistant</button><button data-t="swap" class="on">Swap</button><button data-t="rewards">Rewards wallet</button><button data-t="teach">Teach Q404</button></nav><div class="card" id="app">Loading…</div></main>
-<script type="module" src="bunker-page.js"></script>
+@font-face{font-family:'Jersey 10';src:url(vendor/fonts/jersey-10-latin-400-normal.woff2)}
+@font-face{font-family:Inter;font-weight:400;src:url(vendor/fonts/inter-latin-400-normal.woff2)}
+@font-face{font-family:Inter;font-weight:600;src:url(vendor/fonts/inter-latin-600-normal.woff2)}
+@font-face{font-family:Caveat;font-weight:700;src:url(vendor/fonts/caveat-latin-700-normal.woff2)}
+@font-face{font-family:'JetBrains Mono';src:url(vendor/fonts/jetbrains-mono-latin-400-normal.woff2)}
+body{margin:0;min-height:100vh;background:#F4F1FF;font:15px/1.5 Inter,sans-serif;color:#1E1650;display:grid;place-items:center;padding:18px;box-sizing:border-box}
+.card{width:min(620px,100%);background:#fff;border:2px solid #1E1650;border-radius:18px;box-shadow:6px 6px 0 #1E1650;padding:24px 26px;box-sizing:border-box}
+h1{font:400 40px/1 'Jersey 10',sans-serif;margin:0 0 8px}
+p{color:#3f3a5e}.note{font-size:13px;color:#565A66}a{color:#3B2FC9}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+button,a.go{font:600 15px Inter,sans-serif;padding:11px 20px;border-radius:999px;border:2px solid #1E1650;background:#fff;color:#1E1650;box-shadow:3px 3px 0 #1E1650;cursor:pointer;text-decoration:none}
+button.go,a.go{background:#3B2FC9;color:#fff}button:disabled{opacity:.5;cursor:default}
+.words{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.words span{background:#F4F1FF;border:2px solid #d9ceff;border-radius:10px;padding:6px 8px;font:14px 'JetBrains Mono',monospace}
+.words i{font-style:normal;color:#9b8cff;margin-right:6px;font-size:12px}
+</style></head>
+<body><main id="app"><div class="card"><h1>The Bunker moved</h1><p>It now lives at <a href="https://brainblox.world/bunker">brainblox.world/bunker</a>.</p></div></main>
 <script>
-// Keep every file on this device so the bunker opens with the internet off.
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {})
+// The old app kept itself on this device with a service worker: remove it, so this page is what opens from now on.
+if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {})
 </script>
+<script type="module" src="/bunker-move-out.js"></script>
 </body></html>

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brainblox Bunker moved to brainblox.world/bunker</title>
+<link rel="canonical" href="https://brainblox.world/bunker"><link rel="icon" href="favicon.svg"><link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+@font-face{font-family:'Jersey 10';src:url(vendor/fonts/jersey-10-latin-400-normal.woff2)}
+@font-face{font-family:Inter;font-weight:400;src:url(vendor/fonts/inter-latin-400-normal.woff2)}
+@font-face{font-family:Inter;font-weight:600;src:url(vendor/fonts/inter-latin-600-normal.woff2)}
+@font-face{font-family:Caveat;font-weight:700;src:url(vendor/fonts/caveat-latin-700-normal.woff2)}
+@font-face{font-family:'JetBrains Mono';src:url(vendor/fonts/jetbrains-mono-latin-400-normal.woff2)}
+body{margin:0;min-height:100vh;background:#F4F1FF;font:15px/1.5 Inter,sans-serif;color:#1E1650;display:grid;place-items:center;padding:18px;box-sizing:border-box}
+.card{width:min(620px,100%);background:#fff;border:2px solid #1E1650;border-radius:18px;box-shadow:6px 6px 0 #1E1650;padding:24px 26px;box-sizing:border-box}
+h1{font:400 40px/1 'Jersey 10',sans-serif;margin:0 0 8px}
+p{color:#3f3a5e}.note{font-size:13px;color:#565A66}a{color:#3B2FC9}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+button,a.go{font:600 15px Inter,sans-serif;padding:11px 20px;border-radius:999px;border:2px solid #1E1650;background:#fff;color:#1E1650;box-shadow:3px 3px 0 #1E1650;cursor:pointer;text-decoration:none}
+button.go,a.go{background:#3B2FC9;color:#fff}button:disabled{opacity:.5;cursor:default}
+.words{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.words span{background:#F4F1FF;border:2px solid #d9ceff;border-radius:10px;padding:6px 8px;font:14px 'JetBrains Mono',monospace}
+.words i{font-style:normal;color:#9b8cff;margin-right:6px;font-size:12px}
+</style></head>
+<body><main id="app"><div class="card"><h1>The Bunker moved</h1><p>It now lives at <a href="https://brainblox.world/bunker">brainblox.world/bunker</a>.</p></div></main>
+<script>
+// The old app kept itself on this device with a service worker: remove it, so this page is what opens from now on.
+if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {})
+</script>
+<script type="module" src="/bunker-move-out.js"></script>
+</body></html>
