@@ -196,19 +196,10 @@ export function ensureKey() {
         <div class="kv"><b>Address</b><code><a href="${explorer('address', key.address)}" target="_blank" rel="noopener">${key.address}</a></code>
           <b>Public key</b><span>${key.keys.publicKey.length.toLocaleString('en-US')} bytes</span>
           <b>Login signature</b><span>${sig.length.toLocaleString('en-US')} bytes · <span class="${ok ? 'ok' : 'bad'}">${ok ? 'verified ✓' : 'failed'}</span> · ${ms} ms</span>
-          <b>Signature start</b><code>${hex(sig.slice(0, 24))}…</code>
-          <b>Gas (test SOL)</b><span id="bal">checking…</span></div>
-        <div class="row"><button id="claim">Claim test SOL</button><button id="sw">Show my 24 words</button><button class="go" id="play">Continue</button></div>
-        <p class="note" id="msg">Test SOL pays the gas when you sync XP to Edgenet. It has no value. Offline? You can claim later.</p></div>`
+          <b>Signature start</b><code>${hex(sig.slice(0, 24))}…</code></div>
+        <div class="row"><button id="sw">Show my 24 words</button><button class="go" id="play">Continue</button></div>
+        <p class="note" id="msg">Gas for Edgenet is claimed for you when something needs it.</p></div>`
       const $ = s => root.querySelector(s), msg = t => $('#msg').innerHTML = t
-      const refresh = async () => { try { $('#bal').textContent = (await balance(key) / 1e9).toFixed(3) + ' SOL' } catch { $('#bal').textContent = navigator.onLine ? 'Edgenet not reachable' : 'offline' } }
-      refresh()
-      $('#claim').onclick = async () => {
-        $('#claim').disabled = true; msg('Asking the Edgenet faucet…')
-        try { const id = await airdrop(key); msg(`Claimed 1 test SOL. <a href="${explorer('tx', id)}" target="_blank" rel="noopener">View ↗</a>`); setTimeout(refresh, 2500) }
-        catch (e) { msg(`<span class="bad">The faucet did not answer (${e.message}).</span> You can still play and claim later.`) }
-        $('#claim').disabled = false
-      }
       $('#sw').onclick = () => {
         const words = seedToWords(key.seed)
         msg(`<span class="words">${words.map((w, i) => `<span><i>${i + 1}</i>${w}</span>`).join('')}</span>${NOT_WALLET}`)
